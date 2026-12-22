@@ -30,7 +30,7 @@ do compile_ip.do
 vlog -sv -timescale 1ns/1ps -f ../compile.f
 
 # 3. Launch simulation with xil_defaultlib.glbl
-# * The PG47 IP core generates warnings:
+# * The PG047 IP core generates warnings:
 #   - TFMPC 'Missing Verilog connection for format VHDL port'
 #   - 8683 'has no driver'
 vsim -voptargs=+acc +UVM_TESTNAME=$TEST_NAME \
