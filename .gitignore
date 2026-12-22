@@ -1,0 +1,47 @@
+# ==============================================================================
+# EDA & Simulation Build Artifacts (FPGA High-Speed Communications)
+# ==============================================================================
+
+# Vivado IP & Project Build Outputs (regenerated via gen_ip.tcl)
+**/ip/build/
+.Xil/
+*.jou
+*.log
+*.str
+*.dcp
+*.bit
+*.ltx
+
+# QuestaSim / ModelSim Artifacts
+**/sim/questa/work/
+modelsim.ini
+transcript
+vsim.wlf
+*.wlf
+*.vstf
+
+# Vivado XSIM Artifacts
+**/sim/xsim/xsim.dir/
+*.pb
+*.wdb
+xsim_args.f
+xelab_*.f
+dfx_runtime.txt
+
+# LaTeX Intermediate Build Files (keep final PDF if committed via Git LFS)
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.lot
+*.out
+*.synctex.gz
+*.toc
+
+# OS / Editor Scratch Files
+.DS_Store
+Thumbs.db
+*.swp
+*~
