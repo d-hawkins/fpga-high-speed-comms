@@ -1,0 +1,15 @@
+{
+  "signal": [
+    { "name": "aclk",    "wave": "p..........." },
+    { "name": "awaddr",  "wave": "x.3...x.....", "data": ["0x08 (MAC_LO)"] },
+    { "name": "awvalid", "wave": "0.1...0....." },
+    { "name": "awready", "wave": "0....10....." },
+    { "name": "wdata",   "wave": "x..4...x....", "data": ["0x22334455"] },
+    { "name": "wvalid",  "wave": "0..1...0...." },
+    { "name": "wready",  "wave": "0.....10...." },
+    { "name": "bresp",   "wave": "x.......5.x.", "data": ["OKAY"] },
+    { "name": "bvalid",  "wave": "0.......1.0." },
+    { "name": "bready",  "wave": "0........10." }
+  ],
+  "head": { "text": "AXI4-Lite Decoupled Write Handshake (axil_vip)" }
+}

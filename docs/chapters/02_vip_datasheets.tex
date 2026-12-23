@@ -1,0 +1,210 @@
+\chapter{Reusable SystemVerilog UVM Verification IPs}
+\label{chap:vips}
+
+\section{Common UVM VIP Architecture}
+All five Verification IPs under \code{vips/} share a uniform, vendor-agnostic UVM 1.2 architecture designed for dual-simulator compatibility (Siemens QuestaSim and AMD Vivado XSIM):
+\begin{itemize}
+  \item \textbf{Virtual Accessor Pattern (\code{*\_accessor}):} Rather than binding UVM classes directly to SystemVerilog \code{virtual interface} handles---which can cause parameterization and cross-simulator elaboration issues---each \code{*\_if} module instantiates a concrete subclass of an abstract \code{*\_accessor} class and registers it in \code{uvm\_config\_db} under its \code{INST\_NAME}.
+  \item \textbf{Multi-Driver Bus Resolution:} Interface signals driven by both a VIP driver and a DUT are declared as \code{wire} and gated through internal driver enable flags (\code{m\_drv\_en}, \code{s\_drv\_en}) using tri-state continuous assignments (\code{drv\_en ? drv\_reg : 'z}).
+  \item \textbf{Dual Analysis Ports:} Every \code{*\_agent} exposes both \code{ap} (from its passive \code{*\_monitor}) and \code{drv\_ap} (from its active \code{*\_driver}), allowing scoreboards to capture expected stimulus directly at the driver boundary even when \code{has\_monitor = 0}.
+\end{itemize}
+
+% ==============================================================================
+\section{AXI4-Lite VIP (\code{vips/axil\_vip})}
+% ==============================================================================
+\subsection{Features and Interface Parameters}
+The \code{axil\_vip} provides a full AMBA AXI4-Lite Master, Slave memory/register responder, and passive bus Monitor supporting independent address/data channel handshakes (\code{AW}, \code{W}, \code{B}, \code{AR}, \code{R}) and configurable response delays.
+
+\begin{table}[htbp]
+  \centering
+  \caption{AXI4-Lite VIP Interface Parameters and Configuration Fields}
+  \label{tab:axil_cfg}
+  \begin{tabularx}{\textwidth}{@{}l l l X@{}}
+    \toprule
+    \textbf{Parameter / Field} & \textbf{Type} & \textbf{Default} & \textbf{Description} \\
+    \midrule
+    \code{INST\_NAME} & \code{string} & \code{"axil\_if"} & Configuration DB lookup key for \code{axil\_accessor}. \\
+    \code{ADDR\_WIDTH} & \code{int} & \code{32} & Byte address bus width (\code{awaddr}, \code{araddr}). \\
+    \code{DATA\_WIDTH} & \code{int} & \code{32} & Data bus width (\code{32} or \code{64} bits). \\
+    \code{mode} & \code{axil\_mode\_e} & \code{AXIL\_MODE\_MASTER} & \code{MASTER}, \code{SLAVE}, or \code{MONITOR}. \\
+    \code{has\_monitor} & \code{bit} & \code{1'b1} & Instantiates passive \code{axil\_monitor} when asserted. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=0.95cm, y=0.52cm, font=\ttfamily\scriptsize]
+    \draw[gray!40, dashed] (0,0) grid (12,7);
+    \node[left] at (-0.2,6.5) {aclk};
+    \foreach \x in {0,...,11} {
+      \draw[thick, NavyPrimary] (\x,6.2) -- (\x+0.5,6.2) -- (\x+0.5,6.8) -- (\x+1,6.8);
+    }
+    \node[left] at (-0.2,5.5) {awaddr};
+    \draw[thick] (0,5.2) -- (1,5.2) -- (1.2,5.8) -- (4.8,5.8) -- (5,5.2) -- (12,5.2);
+    \node at (3,5.5) {0x08 (MAC\_LO)};
+
+    \node[left] at (-0.2,4.5) {awvalid};
+    \draw[thick, SlateAccent] (0,4.2) -- (1,4.2) -- (1,4.8) -- (5,4.8) -- (5,4.2) -- (12,4.2);
+
+    \node[left] at (-0.2,3.5) {awready};
+    \draw[thick] (0,3.2) -- (4,3.2) -- (4,3.8) -- (5,3.8) -- (5,3.2) -- (12,3.2);
+
+    \node[left] at (-0.2,2.5) {wdata};
+    \draw[thick] (0,2.2) -- (2,2.2) -- (2.2,2.8) -- (5.8,2.8) -- (6,2.2) -- (12,2.2);
+    \node at (4,2.5) {0x22334455};
+
+    \node[left] at (-0.2,1.5) {wvalid/rdy};
+    \draw[thick, SlateAccent] (0,1.2) -- (2,1.2) -- (2,1.8) -- (6,1.8) -- (6,1.2) -- (12,1.2);
+
+    \node[left] at (-0.2,0.5) {bvalid/rdy};
+    \draw[thick, CodeString] (0,0.2) -- (7,0.2) -- (7,0.8) -- (9,0.8) -- (9,0.2) -- (12,0.2);
+    \node at (8,0.5) {OKAY};
+  \end{tikzpicture}
+  \caption{AXI4-Lite Decoupled Write Transaction Timing (WaveDrom source: \code{diagrams/wavedrom/axil\_write.json})}
+  \label{fig:axil_wave}
+\end{figure}
+
+\subsection{Unit Verification Suite (\code{vips/axil\_vip/tb/})}
+A loopback testbench connects an \code{AXIL\_MODE\_MASTER} agent to an \code{AXIL\_MODE\_SLAVE} associative memory model with a passive \code{AXIL\_MODE\_MONITOR}. Tests verify single/burst register writes and reads, staggered \code{AW}/\code{W} arrivals, slave wait-state backpressure, and \code{SLVERR} propagation.
+
+% ==============================================================================
+\section{AXI4-Stream VIP (\code{vips/axis\_vip})}
+% ==============================================================================
+\subsection{Features and Back-to-Back Line-Rate Streaming}
+The \code{axis\_vip} models byte- or word-wide AXI4-Stream packet sources and sinks with configurable inter-beat idle bubbles (\code{idle\_cycles}), idle bus patterns (\code{AXIS\_IDLE\_ZERO}, \code{AXIS\_IDLE\_X}), and slave \code{TREADY} backpressure modes (\code{AXIS\_TREADY\_ALWAYS\_HIGH}, \code{AXIS\_TREADY\_FREE\_RUNNING\_RAND}). When \code{idle\_cycles == 0}, the master holds \code{TVALID} continuously high across all beats of a packet to achieve 1\,beat/clock throughput.
+
+\begin{table}[htbp]
+  \centering
+  \caption{AXI4-Stream VIP Interface Parameters and Configuration Fields}
+  \label{tab:axis_cfg}
+  \begin{tabularx}{\textwidth}{@{}l l l X@{}}
+    \toprule
+    \textbf{Parameter / Field} & \textbf{Type} & \textbf{Default} & \textbf{Description} \\
+    \midrule
+    \code{TDATA\_WIDTH} & \code{int} & \code{8} & Stream data width in bits (must be a multiple of 8). \\
+    \code{TID\_WIDTH} & \code{int} & \code{1} & Stream identifier sideband width. \\
+    \code{TDEST\_WIDTH} & \code{int} & \code{1} & Routing destination sideband width. \\
+    \code{TUSER\_WIDTH} & \code{int} & \code{1} & User sideband width (used for packet error flagging). \\
+    \code{tready\_mode} & \code{axis\_tready\_mode\_e} & \code{ALWAYS\_HIGH} & Slave backpressure policy (\code{ALWAYS\_HIGH} or \code{FREE\_RUNNING\_RAND}). \\
+    \code{tready\_high\_pct} & \code{int unsigned} & \code{100} & Duty cycle percentage ($0$--$100$) when randomized backpressure is active. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=0.95cm, y=0.52cm, font=\ttfamily\scriptsize]
+    \draw[gray!40, dashed] (0,0) grid (12,6);
+    \node[left] at (-0.2,5.5) {aclk};
+    \foreach \x in {0,...,11} {
+      \draw[thick, NavyPrimary] (\x,5.2) -- (\x+0.5,5.2) -- (\x+0.5,5.8) -- (\x+1,5.8);
+    }
+    \node[left] at (-0.2,4.5) {tvalid};
+    \draw[thick, SlateAccent] (0,4.2) -- (1,4.2) -- (1,4.8) -- (9,4.8) -- (9,4.2) -- (12,4.2);
+
+    \node[left] at (-0.2,3.5) {tready};
+    \draw[thick] (0,3.2) -- (1,3.2) -- (1,3.8) -- (4,3.8) -- (4,3.2) -- (6,3.2) -- (6,3.8) -- (12,3.8);
+
+    \node[left] at (-0.2,2.5) {tdata};
+    \draw[thick] (0,2.2) -- (1,2.2) -- (1.2,2.8) -- (2.8,2.8) -- (3,2.2) -- (3.2,2.8) -- (6.8,2.8) -- (7,2.2) -- (7.2,2.8) -- (8.8,2.8) -- (9,2.2) -- (12,2.2);
+    \node at (2,2.5) {D0};
+    \node at (5,2.5) {D1 (held)};
+    \node at (8,2.5) {D2};
+
+    \node[left] at (-0.2,1.5) {tlast};
+    \draw[thick, CodeString] (0,1.2) -- (7,1.2) -- (7,1.8) -- (9,1.8) -- (9,1.2) -- (12,1.2);
+
+    \node[left] at (-0.2,0.5) {tuser};
+    \draw[thick] (0,0.2) -- (12,0.2);
+  \end{tikzpicture}
+  \caption{AXI4-Stream Back-to-Back Packet Transfer with \code{TREADY} Stall (WaveDrom: \code{diagrams/wavedrom/axis\_stream.json})}
+  \label{fig:axis_wave}
+\end{figure}
+
+% ==============================================================================
+\section{MDIO Management VIP (\code{vips/mdio\_vip})}
+% ==============================================================================
+\subsection{Features and IEEE 802.3 Frame Support}
+The \code{mdio\_vip} implements an IEEE 802.3 Clause 22 (\code{ST=01}) and Clause 45 (\code{ST=00} Address/Write/Read/Post-Read-Increment) serial management master and passive monitor with programmable preamble length (\code{preamble\_len}, default 32 ones) and \code{MDC\_HALF\_PERIOD}.
+
+\begin{table}[htbp]
+  \centering
+  \caption{MDIO VIP Configuration and Sequence Item Fields}
+  \label{tab:mdio_cfg}
+  \begin{tabularx}{\textwidth}{@{}l l l X@{}}
+    \toprule
+    \textbf{Field} & \textbf{Type} & \textbf{Default} & \textbf{Description} \\
+    \midrule
+    \code{MDC\_HALF\_PERIOD} & \code{time} & \code{200ns} & Half-period of \code{mdc} clock (\code{200ns} $\rightarrow$ 2.5\,MHz standard MDIO). \\
+    \code{clause} & \code{mdio\_clause\_e} & \code{MDIO\_CLAUSE\_22} & Selects Clause 22 (\code{ST=01}) or Clause 45 (\code{ST=00}) framing. \\
+    \code{op} & \code{mdio\_op\_e} & \code{MDIO\_READ} & Operation: \code{WRITE}, \code{READ}, \code{ADDR} (C45), or \code{READ\_INC} (C45). \\
+    \code{phy\_addr} & \code{bit [4:0]} & \code{5'd1} & 5-bit PHY / Port address (\code{PRTAD}). \\
+    \code{reg\_dev\_addr} & \code{bit [4:0]} & \code{5'd0} & 5-bit Register address (C22) or Device type \code{DEVAD} (C45). \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ==============================================================================
+\section{GMII VIP (\code{vips/gmii\_vip})}
+% ==============================================================================
+\subsection{Features and Multi-Rate Clock Enable Gating}
+The \code{gmii\_vip} drives and monitors 8-bit Gigabit Media Independent Interface frames (\code{gmii\_txd/rxd}, \code{gmii\_tx\_en/rx\_dv}, \code{gmii\_tx\_er/rx\_er}) with automatic 7-byte preamble (\code{0x55}), Start-of-Frame Delimiter (\code{0xD5}), Ethernet CRC-32 generation/checking, and \code{clk\_en} gating for 1000\,Mbps (every clock), 100\,Mbps (every 10th clock), and 10\,Mbps (every 100th clock) SGMII rate adaptation.
+
+\begin{table}[htbp]
+  \centering
+  \caption{GMII VIP Configuration and Error Injection Controls}
+  \label{tab:gmii_cfg}
+  \begin{tabularx}{\textwidth}{@{}l l l X@{}}
+    \toprule
+    \textbf{Field} & \textbf{Type} & \textbf{Default} & \textbf{Description} \\
+    \midrule
+    \code{speed} & \code{gmii\_speed\_e} & \code{GMII\_SPEED\_1000M} & Operating speed (\code{1000M}, \code{100M}, or \code{10M}). \\
+    \code{ipg\_cycles} & \code{int unsigned} & \code{12} & Inter-packet gap cycles (\code{gmii\_en == 0}) after FCS. \\
+    \code{inject\_crc\_err} & \code{bit} & \code{1'b0} & Inverts the transmitted 32-bit FCS to test receiver CRC error detection. \\
+    \code{inject\_tx\_er} & \code{bit} & \code{1'b0} & Asserts \code{gmii\_er} mid-frame to test symbol error propagation. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ==============================================================================
+\section{8B/10B Serial SGMII VIP (\code{vips/sgmii\_vip})}
+% ==============================================================================
+\subsection{1.25\,Gbps Serializer/Deserializer and Clause 37 Auto-Negotiation}
+The \code{sgmii\_vip} models a complete 1.25\,Gbps differential LVDS SGMII link partner and passive line monitor without requiring vendor transceiver primitives:
+\begin{itemize}
+  \item \textbf{8B/10B Codec (\code{sgmii\_8b10b.svh}):} Implements full running-disparity (\code{RD-} / \code{RD+}) 8B/10B encoding and decoding for all Dxx.y data octets and K-characters (\code{/K28.5/} comma, \code{/K27.7/} Start-of-Packet \code{/S/}, \code{/K29.7/} Terminate \code{/T/}, \code{/K23.7/} Carrier Extend \code{/R/}, and \code{/K30.7/} Error Propagation \code{/V/}).
+  \item \textbf{625\,MHz DDR Bit-Level Serialization:} Oversamples and drives \code{serial\_p}/\code{serial\_n} on both edges of the 625\,MHz reference clock (800\,ps unit interval = 1.25\,Gbps) and performs dynamic comma bit-slip alignment on the receiver.
+  \item \textbf{Ordered-Set State Machine:} Transmits \code{/C1/C2/} Clause 37 Auto-Negotiation configuration ordered sets (\code{D21.5}/\code{D2.2} + 16-bit \code{tx\_config\_reg}) until \code{restart\_an()} completes the acknowledge handshake, then transitions seamlessly to \code{/I1/I2/} idle ordered sets (\code{K28.5/D5.6} and \code{K28.5/D16.2}) and encapsulated Ethernet frames.
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=0.82cm, y=0.55cm, font=\ttfamily\scriptsize]
+    \draw[gray!40, dashed] (0,0) grid (14,4);
+    \node[left] at (-0.2,3.5) {Ordered Set};
+    \draw[thick, NavyPrimary, fill=LightTint] (0,3.1) rectangle (3.5,3.9);
+    \node at (1.75,3.5) {/C1/ /C2/ (AN)};
+    \draw[thick, SlateAccent, fill=LightTint] (3.5,3.1) rectangle (5.5,3.9);
+    \node at (4.5,3.5) {/I1/ /I2/};
+    \draw[thick, CodeString, fill=LightTint] (5.5,3.1) rectangle (11.5,3.9);
+    \node at (8.5,3.5) {/S/ 55..D5 [Frame+FCS] /T/ /R/};
+    \draw[thick, SlateAccent, fill=LightTint] (11.5,3.1) rectangle (14,3.9);
+    \node at (12.75,3.5) {/I1/ /I2/};
+
+    \node[left] at (-0.2,2.2) {K/D Code};
+    \node at (1.75,2.2) {K28.5 D21.5/D2.2};
+    \node at (4.5,2.2) {K28.5 D16.2};
+    \node at (6.2,2.2) {K27.7};
+    \node at (8.5,2.2) {Dxx.y};
+    \node at (10.8,2.2) {K29.7 K23.7};
+    \node at (12.75,2.2) {K28.5 D16.2};
+
+    \node[left] at (-0.2,0.9) {Link State};
+    \draw[thick] (0,0.5) -- (3.5,0.5) -- (3.7,1.2) -- (14,1.2);
+    \node at (1.75,0.85) {AN\_EXCHANGE};
+    \node at (8.8,0.85) {LINK\_UP (1.25 Gbps 8B/10B)};
+  \end{tikzpicture}
+  \caption{SGMII 8B/10B Ordered-Set Progression from Clause 37 AN to Frame Encapsulation}
+  \label{fig:sgmii_wave}
+\end{figure}

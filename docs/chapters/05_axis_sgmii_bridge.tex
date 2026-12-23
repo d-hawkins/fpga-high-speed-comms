@@ -1,0 +1,29 @@
+\chapter{Parameterized AXI4-Stream to SGMII Bridge (\code{axis\_sgmii\_bridge})}
+\label{chap:axis_sgmii_bridge}
+
+\section{Unified Parameterized Top-Level Design}
+The \code{axis\_sgmii\_bridge} wrapper (\code{cores/ethernet\_1g/axis\_sgmii\_bridge/rtl/axis\_sgmii\_bridge.sv}) combines the vendor-agnostic \code{axis\_gmii\_bridge} core with the KCU105 Xilinx PG047 LVDS SGMII PCS/PMA IP under a single compile-time parameter, \code{parameter bit ENABLE\_AN = 1'b1}:
+\begin{itemize}
+  \item \textbf{\code{ENABLE\_AN = 1} (Auto-Negotiation Mode):} Instantiates \code{pg047\_sgmii\_an\_phy}, exposes the external MDIO management interface (\code{mdc}, \code{mdio\_i/o/t}, \code{phyaddr}), derives \code{speed\_is\_10\_100} and \code{speed\_is\_100} from \code{status\_vector[11:10]}, and gates GMII transfers with \code{sgmii\_clk\_en}.
+  \item \textbf{\code{ENABLE\_AN = 0} (Fixed-1G Mode):} Instantiates \code{pg047\_sgmii\_fixed1g\_phy} with static 1000\,Mbps speed straps (\code{speed\_is\_10\_100 = 0}, \code{speed\_is\_100 = 0}) and high-impedance MDIO outputs, eliminating MDIO configuration overhead when connecting to a fixed-speed peer or SFP+ transceiver.
+\end{itemize}
+
+\section{End-to-End UVM Verification and Regression Matrix}
+The \code{axis\_sgmii\_bridge} UVM environment (\code{cores/ethernet\_1g/axis\_sgmii\_bridge/tb/}) reuses \code{axis\_gmii\_scoreboard} by adapting serial \code{sgmii\_seq\_item} transactions from \code{sgmii\_vip} into \code{gmii\_seq\_item} objects, verifying the complete path from client \code{S\_AXIS} $\rightarrow$ \code{axis\_gmii\_bridge} $\rightarrow$ PG047 8B/10B LVDS serializer $\rightarrow$ 1.25\,Gbps serial wire $\rightarrow$ \code{sgmii\_vip} (and vice versa).
+
+\begin{table}[htbp]
+  \centering
+  \caption{Full-Stack \code{axis\_sgmii\_bridge} Regression Results (QuestaSim 2023.4 \& Vivado XSIM 2025.2)}
+  \label{tab:sgmii_regress}
+  \begin{tabularx}{\textwidth}{@{}l c c X@{}}
+    \toprule
+    \textbf{UVM Test Name} & \textbf{\code{ENABLE\_AN=1}} & \textbf{\code{ENABLE\_AN=0}} & \textbf{Verified Scenarios} \\
+    \midrule
+    \code{axis\_sgmii\_smoke\_test} & Pass & Pass & Link bring-up, AXIL MAC config, bidirectional 64\,B tunnel packet, DFT counters. \\
+    \code{axis\_sgmii\_size\_sweep\_test} & Pass & Pass & 1\,B pad, 42\,B min, 1496\,B MTU, 1497\,B (2-frag), and 3200\,B (3-frag) reassembly. \\
+    \code{axis\_sgmii\_backpressure\_test} & Pass & Pass & 45\% duty-cycle random \code{M\_AXIS\_TREADY} stalls + \code{S\_AXIS} idle bubbles. \\
+    \code{axis\_sgmii\_flow\_ctrl\_test} & Pass & Pass & Remote XOFF pause, watchdog auto-resume, RX FIFO watermark auto-XOFF/XON. \\
+    \code{axis\_sgmii\_err\_inject\_test} & Pass & Pass & Bad MAC, wrong EtherType, bad CRC, \code{/V/} symbol error, seq gap, \code{TUSER} mode. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}

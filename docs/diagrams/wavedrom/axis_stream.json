@@ -1,0 +1,11 @@
+{
+  "signal": [
+    { "name": "aclk",   "wave": "p..........." },
+    { "name": "tvalid", "wave": "0.1......0.." },
+    { "name": "tready", "wave": "0.1..0.1...." },
+    { "name": "tdata",  "wave": "x.345..67x..", "data": ["D0", "D1", "D2", "D3", "D4"] },
+    { "name": "tlast",  "wave": "0.......10.." },
+    { "name": "tuser",  "wave": "0..........." }
+  ],
+  "head": { "text": "AXI4-Stream Back-to-Back Packet Transfer with TREADY Stall (axis_vip)" }
+}

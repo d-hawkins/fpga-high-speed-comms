@@ -1,0 +1,9 @@
+{
+  "signal": [
+    { "name": "clk125",    "wave": "p............" },
+    { "name": "gmii_en",   "wave": "0.1........0." },
+    { "name": "gmii_data", "wave": "x.334555667x.", "data": ["55", "D5", "HDR", "PYLD", "PAD", "FCS", "IPG"] },
+    { "name": "gmii_er",   "wave": "0............" }
+  ],
+  "head": { "text": "GMII Tunnel Frame Encapsulation (axis_to_gmii_tx)" }
+}

@@ -1,0 +1,42 @@
+\chapter{Incremental Hardware and UVM Development Methodology}
+\label{chap:methodology}
+
+\section{Overview and Motivation}
+Designing and verifying multi-protocol FPGA communication interfaces---spanning AXI4-Lite control planes, AXI4-Stream data planes, MDIO PHY management, GMII parallel MAC interfaces, and 1.25\,Gbps 8B/10B serial SGMII transceivers---requires strict coordination across RTL state machines, vendor IP wrappers, and Universal Verification Methodology (UVM) testbenches.
+
+Rather than attempting to generate an entire system in a single monolithic pass, this repository was developed using a \textbf{deliberately incremental, bottom-up verification methodology}. Each layer was specified, implemented, and verified against dual simulators (Siemens QuestaSim and AMD Vivado XSIM) before serving as a trusted building block for the next layer.
+
+\section{Why Incremental Decomposition Succeeds}
+When collaborating with Large Language Models (LLMs) on hardware design and UVM verification, context window capacity and attention precision directly govern code quality:
+\begin{enumerate}
+  \item \textbf{Bounded Reasoning Context:} Keeping each subsystem under a few hundred lines of SystemVerilog ensures that every interface signal, clock-domain boundary, non-blocking assignment, and UVM factory registration remains visible within active context without truncation or cross-file drift.
+  \item \textbf{Isolation of Protocol vs.\ Application Bugs:} Protocol timing subtleties (such as continuous back-to-back \code{TVALID} streaming on AXI4-Stream, reflected CRC-32 residue constants, or 8B/10B comma alignment delays) are caught and fixed in small, fast unit testbenches rather than hidden inside a complex multi-IP simulation.
+  \item \textbf{Simulator Parity Enforcement:} Running every regression in both QuestaSim and Vivado XSIM immediately flags tool-specific elaboration assumptions (such as explicit interface wire resolution vs.\ procedural assignments, or batch-file parameter passing) before code is promoted.
+  \item \textbf{Emulation-Friendly Stimulus:} Replacing arbitrary wall-clock delays (\code{\#200ns}) with deterministic register polling and scoreboard event synchronization ensures that test sequences translate cleanly to hardware acceleration and board bring-up.
+\end{enumerate}
+
+\section{Four-Stage Development Progression}
+\begin{table}[htbp]
+  \centering
+  \caption{Incremental Development and Verification Stages}
+  \label{tab:dev_stages}
+  \begin{tabularx}{\textwidth}{@{}c l l X@{}}
+    \toprule
+    \textbf{Stage} & \textbf{Deliverable} & \textbf{Location} & \textbf{Verification Milestone} \\
+    \midrule
+    1 & Reusable Protocol VIPs & \code{vips/*\_vip/} & Standalone Master/Slave/Monitor unit tests for AXI4-Lite, AXI4-Stream, MDIO, GMII, and 8B/10B SGMII. \\
+    2 & Vendor PHY Bring-Up & \code{boards/xilinx/kcu105/} & Standalone Xilinx PG047 LVDS SGMII IP bring-up in Clause 37 AN (\code{10/100/1000M}) and Fixed-1G modes. \\
+    3 & Custom Tunnel Bridge & \code{cores/ethernet\_1g/axis\_gmii\_bridge/} & Standalone AXI4-Stream $\leftrightarrow$ GMII bridge with fragmentation, XON/XOFF flow control, and DFT counters. \\
+    4 & Parameterized System & \code{cores/ethernet\_1g/axis\_sgmii\_bridge/} & Unified \code{ENABLE\_AN} top-level integrating \code{axis\_gmii\_bridge} with PG047 (\code{10/10} regressions passing). \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Lessons Learned During Bring-Up}
+Several subtle hardware and verification interactions uncovered during Stages 1--4 directly shaped the final architecture:
+\begin{itemize}
+  \item \textbf{Interface Signal Resolution (\code{wire} vs.\ \code{logic}):} SystemVerilog interfaces shared between procedural VIP drivers and continuous DUT port connections must declare bus signals as \code{wire} driven via conditional \code{assign} statements (\code{drv\_en ? drv\_reg : 'z}) to prevent multi-driver \code{X} contention.
+  \item \textbf{Back-to-Back Line-Rate Streaming:} An AXI4-Stream master driver with \code{idle\_cycles == 0} must maintain \code{TVALID} continuously asserted across consecutive beats of a packet rather than inserting a dead de-assertion cycle between handshakes, achieving full 1\,byte/clock (1000\,Mbps at 125\,MHz) throughput.
+  \item \textbf{On-the-Fly RX FIFO Streaming:} Buffering incoming GMII frames in an intermediate staging RAM introduces a commit latency that drops back-to-back frames separated by minimum 12-byte inter-packet gaps (IPG). Streaming payload bytes directly into an \code{xpm\_fifo\_axis} byte FIFO while queuing per-packet keep/drop metadata achieves 100\% line-rate reception and real-time FIFO watermark tracking for XON/XOFF flow control.
+  \item \textbf{8B/10B Comma Synchronization Window:} In fixed-speed SGMII mode without Auto-Negotiation, the PHY receiver requires multiple consecutive \code{/K28.5/} comma code groups inside \code{/I1/I2/} idles to lock its word aligner before the first data frame is transmitted.
+\end{itemize}

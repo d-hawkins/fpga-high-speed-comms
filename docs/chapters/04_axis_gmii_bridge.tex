@@ -1,0 +1,94 @@
+\chapter{AXI4-Stream to GMII Tunnel Bridge (\code{axis\_gmii\_bridge})}
+\label{chap:axis_gmii_bridge}
+
+\section{Architecture Overview}
+The \code{axis\_gmii\_bridge} core (\code{cores/ethernet\_1g/axis\_gmii\_bridge/}) provides a vendor-agnostic, full-duplex bridge between an 8-bit client AXI4-Stream interface (\code{S\_AXIS} / \code{M\_AXIS}) and an 8-bit GMII Ethernet MAC interface (\code{gmii\_tx*} / \code{gmii\_rx*}), managed via an AXI4-Lite control and Design-for-Test (DFT) register block (\code{axis\_gmii\_bridge\_regs}).
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    node distance=0.9cm and 1.1cm,
+    block/.style={rectangle, draw=NavyPrimary, thick, fill=LightTint, rounded corners=2pt, minimum height=1.1cm, minimum width=2.8cm, align=center, font=\small},
+    arrow/.style={-{Stealth[length=2.5mm]}, thick, SlateAccent}
+  ]
+    \node[block] (saxis) {\textbf{S\_AXIS Slave}\\8-bit Client TX};
+    \node[block, right=of saxis] (tx) {\textbf{axis\_to\_gmii\_tx}\\Frag + Packet FIFO\\0x88B5 Header + CRC};
+    \node[block, right=of tx] (gmii) {\textbf{GMII Interface}\\8-bit @ 125\,MHz\\(\code{sgmii\_clk\_en})};
+
+    \node[block, below=1.2cm of saxis] (maxis) {\textbf{M\_AXIS Master}\\8-bit Client RX};
+    \node[block, below=1.2cm of tx] (rx) {\textbf{gmii\_to\_axis\_rx}\\CRC/MAC Filter\\Byte FIFO + Reasm};
+    \node[block, below=1.2cm of rx] (regs) {\textbf{axis\_gmii\_bridge\_regs}\\AXI4-Lite CSRs + DFT Counters + XON/XOFF};
+
+    \draw[arrow] (saxis) -- (tx);
+    \draw[arrow] (tx) -- (gmii);
+    \draw[arrow] (gmii) |- (rx);
+    \draw[arrow] (rx) -- (maxis);
+    \draw[arrow, dashed] (regs) -| (tx);
+    \draw[arrow, dashed] (regs) -- (rx);
+  \end{tikzpicture}
+  \caption{Internal Block Diagram of \code{axis\_gmii\_bridge}}
+  \label{fig:gmii_bridge_arch}
+\end{figure}
+
+\section{Ethernet Tunnel Frame Format (\code{0x88B5})}
+Because AXI4-Stream packets have arbitrary byte lengths ($1$\,byte to $>3200$\,bytes) and explicit \code{TLAST} packet boundaries, \code{axis\_to\_gmii\_tx} encapsulates each AXI4-Stream packet into one or more standard IEEE 802.3 Ethernet frames using the IEEE Local Experimental EtherType \code{0x88B5} and a 4-byte tunnel header (total overhead = 18\,bytes + 4-byte FCS = 22\,bytes):
+
+\begin{table}[htbp]
+  \centering
+  \caption{Ethernet Tunnel Frame Wire Layout (\code{MAX\_FRAG\_BYTES = 1496})}
+  \label{tab:tunnel_frame}
+  \begin{tabularx}{\textwidth}{@{}l l l X@{}}
+    \toprule
+    \textbf{Byte Offset} & \textbf{Field} & \textbf{Width} & \textbf{Description} \\
+    \midrule
+    \code{0..5} & \code{DST\_MAC} & 6\,B & Destination MAC (\code{REMOTE\_MAC} on TX; checked against \code{LOCAL\_MAC} on RX). \\
+    \code{6..11} & \code{SRC\_MAC} & 6\,B & Source MAC (\code{LOCAL\_MAC} on TX). \\
+    \code{12..13} & \code{ETHERTYPE} & 2\,B & \code{16'h88B5} (IEEE 802.3 Local Experimental EtherType 1). \\
+    \code{14} & \code{FLAGS} & 1\,B & \code{[0]} \code{EOP} (End-of-Packet), \code{[1]} \code{SOP} (Start-of-Packet), \code{[2]} \code{CTRL} (Flow-Control frame), \code{[4:3]} \code{CTRL\_OP} (\code{01}=XOFF, \code{10}=XON). \\
+    \code{15} & \code{SEQ\_NUM} & 1\,B & Modulo-256 monotonic frame sequence counter (\code{0x00} on control frames). \\
+    \code{16..17} & \code{PAYLOAD\_LEN} & 2\,B & Big-endian payload byte count ($1\dots 1496$ for data; $0$ for control frames). \\
+    \code{18..(18+N-1)} & \code{PAYLOAD} & $N$\,B & Client AXI4-Stream payload bytes. \\
+    \code{(18+N)..59} & \code{ZERO\_PAD} & $0\dots 42$\,B & Zero-padded when $N < 42$ so total frame length without FCS is $\ge 60$\,bytes. \\
+    \code{Last 4\,B} & \code{FCS} & 4\,B & Standard IEEE 802.3 reflected CRC-32 (\code{0xEDB88320}), transmitted LSB-first. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Key Hardware Features}
+\begin{itemize}
+  \item \textbf{Automatic Fragmentation and Reassembly:} Incoming \code{S\_AXIS} packets exceeding \code{MAX\_FRAG\_BYTES} (default 1496\,bytes, yielding a 1518-byte max Ethernet frame with FCS) are automatically segmented into consecutive fragments (\code{SOP=1,EOP=0} $\rightarrow$ \code{SOP=0,EOP=0} $\rightarrow$ \code{SOP=0,EOP=1}). On receive, \code{gmii\_to\_axis\_rx} strips padding and asserts \code{M\_AXIS\_TLAST} only on the final fragment (\code{EOP=1}), reconstructing the original multi-kilobyte packet transparently.
+  \item \textbf{On-the-Fly Line-Rate RX Pipeline:} Incoming GMII payload bytes stream directly into a 2048-byte \code{xpm\_fifo\_axis} byte FIFO while a 32-entry metadata queue records per-frame \code{\{keep\_frame, bad\_flag, eop\}} verdicts at EOF. Valid frames are released immediately at 1\,byte/clock; rejected frames are drained silently without stalling back-to-back minimum-IPG traffic.
+  \item \textbf{Symmetric XON/XOFF Flow Control with Watchdog:} When \code{CTRL.flow\_en = 1}, the bridge automatically transmits a 64-byte \code{XOFF} control frame (\code{FLAGS = 8'h0C}) whenever the RX FIFO fill count reaches \code{FLOW\_WM.xoff\_high\_wm}, and transmits an \code{XON} frame (\code{FLAGS = 8'h14}) once \code{M\_AXIS} drains the FIFO below \code{FLOW\_WM.xon\_low\_wm}. Receiving a remote \code{XOFF} pauses TX between frames and automatically resumes if no \code{XON} arrives within \code{XOFF\_TIMEOUT} clock cycles.
+\end{itemize}
+
+\section{AXI4-Lite Control and DFT Register Map}
+All registers are 32-bit aligned in the \code{clk} (125\,MHz) domain. DFT statistics counters (\code{0x20}--\code{0x38}) saturate at \code{32'hFFFF\_FFFF} and clear atomically when \code{CTRL.clr\_stats} (bit 1) is written with \code{1'b1}.
+
+\begin{longtable}{@{}l l l p{8.8cm}@{}}
+  \caption{AXI4-Lite Register Map (\code{axis\_gmii\_bridge\_regs})} \label{tab:axil_regs} \\
+  \toprule
+  \textbf{Offset} & \textbf{Name} & \textbf{Access} & \textbf{Description} \\
+  \midrule
+  \endfirsthead
+  \toprule
+  \textbf{Offset} & \textbf{Name} & \textbf{Access} & \textbf{Description} \\
+  \midrule
+  \endhead
+  \code{0x00} & \code{CTRL} & R/W & \code{[0]} \code{bridge\_en} (default \code{1}), \code{[1]} \code{clr\_stats} (self-clearing W1P), \code{[2]} \code{flow\_en} (default \code{1}), \code{[3]} \code{promiscuous} (bypass DST\_MAC filter), \code{[4]} \code{pass\_bad\_frames} (forward bad frames with \code{M\_AXIS\_TUSER=1}). \\
+  \code{0x04} & \code{STATUS} & RO & \code{[0]} \code{tx\_paused}, \code{[1]} \code{rx\_xoff\_sent}, \code{[2]} \code{tx\_fifo\_full}, \code{[3]} \code{tx\_fifo\_empty}, \code{[4]} \code{rx\_fifo\_full}, \code{[5]} \code{rx\_fifo\_empty}. \\
+  \code{0x08} & \code{LOCAL\_MAC\_LO} & R/W & Local MAC address bits \code{[31:0]} (default \code{32'h0000\_0001}). \\
+  \code{0x0C} & \code{LOCAL\_MAC\_HI} & R/W & Local MAC address bits \code{[47:32]} in \code{[15:0]} (default \code{16'h0200}). \\
+  \code{0x10} & \code{REMOTE\_MAC\_LO} & R/W & Remote peer MAC address bits \code{[31:0]} (default \code{32'h0000\_0002}). \\
+  \code{0x14} & \code{REMOTE\_MAC\_HI} & R/W & Remote peer MAC address bits \code{[47:32]} in \code{[15:0]} (default \code{16'h0200}). \\
+  \code{0x18} & \code{FLOW\_WM} & R/W & \code{[11:0]} \code{xoff\_high\_wm} (default \code{1536}), \code{[27:16]} \code{xon\_low\_wm} (default \code{512}). \\
+  \code{0x1C} & \code{XOFF\_TIMEOUT} & R/W & Watchdog cycles before auto-unpausing TX after remote XOFF (default \code{32'd125000} = 1\,ms). \\
+  \code{0x20} & \code{TX\_PKT\_CNT} & RO & Count of Ethernet data frames transmitted on GMII TX. \\
+  \code{0x24} & \code{RX\_PKT\_CNT} & RO & Count of complete reassembled packets (\code{EOP=1}) delivered on \code{M\_AXIS}. \\
+  \code{0x28} & \code{DROP\_CRC\_CNT} & RO & Count of RX frames dropped due to CRC-32 mismatch or \code{gmii\_rx\_er}. \\
+  \code{0x2C} & \code{DROP\_MAC\_CNT} & RO & Count of RX frames dropped due to destination MAC mismatch. \\
+  \code{0x30} & \code{DROP\_TYPE\_CNT} & RO & Count of RX frames dropped due to non-\code{0x88B5} EtherType or invalid length. \\
+  \code{0x34} & \code{SEQ\_ERR\_CNT} & RO & Count of non-contiguous \code{SEQ\_NUM} gaps detected on RX data frames. \\
+  \code{0x38} & \code{FLOW\_CNT} & RO & \code{[15:0]} \code{flow\_tx\_cnt} (XON/XOFF sent), \code{[31:16]} \code{flow\_rx\_cnt} (XON/XOFF received). \\
+  \code{0x3C} & \code{CORE\_ID} & RO & Static core identification and version constant (\code{32'h4147\_0100} = \code{"AG"} v1.0). \\
+  \bottomrule
+\end{longtable}

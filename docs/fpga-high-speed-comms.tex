@@ -1,0 +1,118 @@
+\documentclass[11pt,letterpaper,oneside]{book}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=0.9in]{geometry}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{listings}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{hyperref}
+
+% ==============================================================================
+% Color Palette & Hyperref Setup
+% ==============================================================================
+\definecolor{NavyPrimary}{HTML}{0F2C59}
+\definecolor{SlateAccent}{HTML}{2B5B84}
+\definecolor{LightTint}{HTML}{F4F7FA}
+\definecolor{RuleGray}{HTML}{CBD5E1}
+\definecolor{CodeBg}{HTML}{F8FAFC}
+\definecolor{CodeKeyword}{HTML}{0033B3}
+\definecolor{CodeComment}{HTML}{5C6370}
+\definecolor{CodeString}{HTML}{067D17}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=NavyPrimary,
+  urlcolor=SlateAccent,
+  citecolor=NavyPrimary,
+  pdftitle={FPGA High-Speed Communications},
+  pdfauthor={D. W. Hawkins}
+}
+
+% ==============================================================================
+% Headers, Footers & Chapter Styling
+% ==============================================================================
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{SlateAccent}\textit{FPGA High-Speed Communications}}
+\fancyhead[R]{\small\color{SlateAccent}\nouppercase{\leftmark}}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\titleformat{\chapter}[display]
+  {\normalfont\huge\bfseries\color{NavyPrimary}}
+  {\chaptertitlename\ \thechapter}{12pt}{\Huge}
+\titlespacing*{\chapter}{0pt}{-10pt}{20pt}
+
+% ==============================================================================
+% SystemVerilog / Tcl / Bash Listings Style
+% ==============================================================================
+\lstdefinestyle{hdlstyle}{
+  backgroundcolor=\color{CodeBg},
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\bfseries\color{CodeKeyword},
+  commentstyle=\itshape\color{CodeComment},
+  stringstyle=\color{CodeString},
+  frame=single,
+  rulecolor=\color{RuleGray},
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  xleftmargin=4pt,
+  xrightmargin=4pt
+}
+\lstset{style=hdlstyle}
+
+% ==============================================================================
+% Datasheet Convenience Macros
+% ==============================================================================
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\regfield}[4]{%
+  \texttt{#1} & \texttt{#2} & \texttt{#3} & #4 \\
+}
+
+\begin{document}
+
+\frontmatter
+\begin{titlepage}
+  \centering
+  \vspace*{1.5cm}
+  {\Huge\bfseries\color{NavyPrimary} FPGA High-Speed Communications\par}
+  \vspace{0.5cm}
+  {\Large\color{SlateAccent} Architecture, Reusable RTL IP Cores, SystemVerilog UVM Verification IPs, and Multi-Vendor Hardware Reference\par}
+  \vspace{1.2cm}
+  \rule{\textwidth}{1.2pt}\par
+  \vspace{0.8cm}
+  {\large\textbf{Protocols Covered:} 1G Ethernet (GMII / SGMII over CAT5 \& SFP+), 10G Ethernet, USB 3.0 (FT60x / EZ-USB), PCIe, and High-Speed Serial Transceivers\par}
+  \vspace{0.4cm}
+  {\large\textbf{Target Platforms:} AMD/Xilinx Kintex UltraScale (KCU105), Microchip PolarFire / PolarFire SoC, and Lattice CertusPro-NX\par}
+  \vspace{0.8cm}
+  \rule{\textwidth}{1.2pt}\par
+  \vfill
+  {\large D. W. Hawkins (\href{mailto:dwh@caltech.edu}{dwh@caltech.edu})\par}
+  \vspace{0.2cm}
+  {\normalsize Repository: \url{https://github.com}\par}
+  \vspace{0.2cm}
+  {\normalsize December 2026\par}
+\end{titlepage}
+
+\tableofcontents
+
+\mainmatter
+\include{chapters/01_methodology}
+\include{chapters/02_vip_datasheets}
+\include{chapters/03_pg047_bringup}
+\include{chapters/04_axis_gmii_bridge}
+\include{chapters/05_axis_sgmii_bridge}
+
+\end{document}
