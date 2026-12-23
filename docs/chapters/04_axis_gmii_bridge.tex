@@ -6,32 +6,20 @@ The \code{axis\_gmii\_bridge} core (\code{cores/ethernet\_1g/axis\_gmii\_bridge/
 
 \begin{figure}[htbp]
   \centering
-  \begin{tikzpicture}[
-    node distance=0.9cm and 1.1cm,
-    block/.style={rectangle, draw=NavyPrimary, thick, fill=LightTint, rounded corners=2pt, minimum height=1.1cm, minimum width=2.8cm, align=center, font=\small},
-    arrow/.style={-{Stealth[length=2.5mm]}, thick, SlateAccent}
-  ]
-    \node[block] (saxis) {\textbf{S\_AXIS Slave}\\8-bit Client TX};
-    \node[block, right=of saxis] (tx) {\textbf{axis\_to\_gmii\_tx}\\Frag + Packet FIFO\\0x88B5 Header + CRC};
-    \node[block, right=of tx] (gmii) {\textbf{GMII Interface}\\8-bit @ 125\,MHz\\(\code{sgmii\_clk\_en})};
-
-    \node[block, below=1.2cm of saxis] (maxis) {\textbf{M\_AXIS Master}\\8-bit Client RX};
-    \node[block, below=1.2cm of tx] (rx) {\textbf{gmii\_to\_axis\_rx}\\CRC/MAC Filter\\Byte FIFO + Reasm};
-    \node[block, below=1.2cm of rx] (regs) {\textbf{axis\_gmii\_bridge\_regs}\\AXI4-Lite CSRs + DFT Counters + XON/XOFF};
-
-    \draw[arrow] (saxis) -- (tx);
-    \draw[arrow] (tx) -- (gmii);
-    \draw[arrow] (gmii) |- (rx);
-    \draw[arrow] (rx) -- (maxis);
-    \draw[arrow, dashed] (regs) -| (tx);
-    \draw[arrow, dashed] (regs) -- (rx);
-  \end{tikzpicture}
+  \includegraphics[width=\textwidth]{axis_gmii_bridge_arch.pdf}
   \caption{Internal Block Diagram of \code{axis\_gmii\_bridge}}
   \label{fig:gmii_bridge_arch}
 \end{figure}
 
 \section{Ethernet Tunnel Frame Format (\code{0x88B5})}
 Because AXI4-Stream packets have arbitrary byte lengths ($1$\,byte to $>3200$\,bytes) and explicit \code{TLAST} packet boundaries, \code{axis\_to\_gmii\_tx} encapsulates each AXI4-Stream packet into one or more standard IEEE 802.3 Ethernet frames using the IEEE Local Experimental EtherType \code{0x88B5} and a 4-byte tunnel header (total overhead = 18\,bytes + 4-byte FCS = 22\,bytes):
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{tunnel_frame_format.pdf}
+  \caption{IEEE 802.3 Ethernet Tunnel Frame Wire Format (\code{0x88B5})}
+  \label{fig:tunnel_frame_svg}
+\end{figure}
 
 \begin{table}[htbp]
   \centering

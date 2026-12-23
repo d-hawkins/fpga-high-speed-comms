@@ -11,6 +11,13 @@ The \code{axis\_sgmii\_bridge} wrapper (\code{cores/ethernet\_1g/axis\_sgmii\_br
 \section{End-to-End UVM Verification and Regression Matrix}
 The \code{axis\_sgmii\_bridge} UVM environment (\code{cores/ethernet\_1g/axis\_sgmii\_bridge/tb/}) reuses \code{axis\_gmii\_scoreboard} by adapting serial \code{sgmii\_seq\_item} transactions from \code{sgmii\_vip} into \code{gmii\_seq\_item} objects, verifying the complete path from client \code{S\_AXIS} $\rightarrow$ \code{axis\_gmii\_bridge} $\rightarrow$ PG047 8B/10B LVDS serializer $\rightarrow$ 1.25\,Gbps serial wire $\rightarrow$ \code{sgmii\_vip} (and vice versa).
 
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{axis_sgmii_uvm_tb.pdf}
+  \caption{End-to-End UVM Verification Environment for \code{axis\_sgmii\_bridge}}
+  \label{fig:sgmii_uvm_tb}
+\end{figure}
+
 \begin{table}[htbp]
   \centering
   \caption{Full-Stack \code{axis\_sgmii\_bridge} Regression Results (QuestaSim 2023.4 \& Vivado XSIM 2025.2)}
