@@ -112,6 +112,7 @@ interface mdio_if #(
       logic [4:0] phy, reg_dev;
       bit is_read;
       bit [9:0]  dev_key;
+      bit [15:0] c45_addr_ptr;
       bit [25:0] full_c45_key;
 
       slv_mdio_oe <= 1'b0;
@@ -133,15 +134,24 @@ interface mdio_if #(
       tr.op           = mdio_op_e'(op_bits);
       tr.phy_addr     = phy;
       tr.reg_dev_addr = reg_dev;
-      is_read         = (tr.op inside {MDIO_READ, MDIO_C45_READ_INC});
-      dev_key         = {phy, reg_dev};
+
+      // Ignore frame if this slave does not own the addressed PHY/PRTAD
+      if (!phy_addr_mask[phy]) begin
+        repeat (18) @(posedge mdc); // 2 TA + 16 Data clocks in High-Z
+        tr.data = 16'hFFFF;
+        return;
+      end
+
+      is_read      = (tr.op inside {MDIO_READ, MDIO_C45_READ_INC});
+      dev_key      = {phy, reg_dev};
+      c45_addr_ptr = slv_c45_ptr.exists(dev_key) ? slv_c45_ptr[dev_key] : 16'h0000;
 
       // Lookup read data before Turnaround finishes
       if (is_read) begin
         if (tr.clause == MDIO_CLAUSE_22) begin
           tr.data = slv_c22_mem.exists(dev_key) ? slv_c22_mem[dev_key] : 16'hDEAD;
         end else begin
-          full_c45_key = {phy, reg_dev, slv_c45_ptr[dev_key]};
+          full_c45_key = {phy, reg_dev, c45_addr_ptr};
           tr.data = slv_c45_mem.exists(full_c45_key) ? slv_c45_mem[full_c45_key] : 16'hBEEF;
         end
       end
@@ -163,7 +173,7 @@ interface mdio_if #(
         slv_mdio_oe <= 1'b0;
 
         if (tr.clause == MDIO_CLAUSE_45 && tr.op == MDIO_C45_READ_INC) begin
-          slv_c45_ptr[dev_key]++;
+          slv_c45_ptr[dev_key] = c45_addr_ptr + 16'd1;
         end
       end else begin
         @(posedge mdc);
@@ -172,19 +182,19 @@ interface mdio_if #(
           tr.data[i] = mdio;
         end
 
-        // Commit received write or address into slave memory
         if (tr.clause == MDIO_CLAUSE_22) begin
           slv_c22_mem[dev_key] = tr.data;
         end else begin
           if (tr.op == MDIO_C45_ADDR) begin
             slv_c45_ptr[dev_key] = tr.data;
           end else if (tr.op == MDIO_WRITE) begin
-            full_c45_key = {phy, reg_dev, slv_c45_ptr[dev_key]};
+            full_c45_key = {phy, reg_dev, c45_addr_ptr};
             slv_c45_mem[full_c45_key] = tr.data;
           end
         end
       end
     endtask
+
 
     // Passive Monitor Transaction Capture
     virtual task monitor_tx(output mdio_seq_item tr);

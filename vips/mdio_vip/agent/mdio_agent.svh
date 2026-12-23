@@ -30,6 +30,9 @@ class mdio_agent extends uvm_agent;
       end
     end
 
+    // Sync initial PHY address mask from agent config to the concrete accessor
+    cfg.acc.set_phy_addr_mask(cfg.phy_addr_mask);
+
     if (cfg.has_monitor) begin
       monitor = mdio_monitor::type_id::create("monitor", this);
       uvm_config_db#(mdio_agent_cfg)::set(this, "monitor", "cfg", cfg);
