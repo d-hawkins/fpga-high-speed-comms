@@ -1,0 +1,118 @@
+<mxfile host="app.diagrams.net" modified="2026-12-22T16:30:00.000Z" agent="fpga-high-speed-comms" version="24.7.0" type="device">
+  <diagram id="axis-gmii-bridge-arch" name="axis_gmii_bridge Architecture">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="750" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Outer Core Boundary -->
+        <mxCell id="dut_box" value="axis_gmii_bridge (clk = 125 MHz, rst_n)" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fontStyle=1;fontSize=14;fillColor=#F8FAFC;strokeColor=#0F2C59;strokeWidth=2;spacingTop=8;" vertex="1" parent="1">
+          <mxGeometry x="210" y="60" width="680" height="580" as="geometry" />
+        </mxCell>
+
+        <!-- TX Path Blocks -->
+        <mxCell id="tx_frag" value="Fragmenter &amp;&#xa;Length Queue&#xa;(MAX_FRAG=1496)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EBF3FA;strokeColor=#2B5B84;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="240" y="120" width="140" height="75" as="geometry" />
+        </mxCell>
+
+        <mxCell id="tx_fifo" value="u_tx_pkt_fifo&#xa;(xpm_fifo_axis)&#xa;2048 x 8b Packet FIFO" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EBF3FA;strokeColor=#2B5B84;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="430" y="120" width="160" height="75" as="geometry" />
+        </mxCell>
+
+        <mxCell id="tx_fsm" value="axis_to_gmii_tx&#xa;0x88B5 Header, Pad,&#xa;CRC-32 &amp; XON/XOFF" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCEAF7;strokeColor=#0F2C59;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="650" y="120" width="200" height="75" as="geometry" />
+        </mxCell>
+
+        <!-- RX Path Blocks -->
+        <mxCell id="rx_fsm" value="gmii_to_axis_rx&#xa;SFD Detect, MAC/Type/CRC&#xa;Filter &amp; XON/XOFF Detect" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCEAF7;strokeColor=#0F2C59;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="650" y="270" width="200" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="rx_fifo" value="u_rx_pkt_fifo&#xa;(xpm_fifo_axis)&#xa;2048 x 8b Byte FIFO" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EBF3FA;strokeColor=#2B5B84;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="430" y="270" width="160" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="rx_gate" value="Packet Gate &amp;&#xa;32-Entry Metadata Q&#xa;(Reassembly / Drop)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EBF3FA;strokeColor=#2B5B84;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="240" y="270" width="140" height="80" as="geometry" />
+        </mxCell>
+
+        <!-- Register & Control Plane Block -->
+        <mxCell id="regs_blk" value="axis_gmii_bridge_regs (AXI4-Lite CSRs @ 0x00..0x3C)&#xa;MAC Filters | Watermarks (XOFF/XON) | Watchdog | Saturating DFT Counters" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EEF2F6;strokeColor=#0F2C59;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="240" y="470" width="610" height="85" as="geometry" />
+        </mxCell>
+
+        <!-- External Ports -->
+        <mxCell id="p_saxis" value="S_AXIS Slave&#xa;(tdata[7:0], tvalid,&#xa;tready, tlast, tuser)" style="shape=process;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0F2C59;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="30" y="125" width="140" height="65" as="geometry" />
+        </mxCell>
+
+        <mxCell id="p_maxis" value="M_AXIS Master&#xa;(tdata[7:0], tvalid,&#xa;tready, tlast, tuser)" style="shape=process;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0F2C59;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="30" y="277" width="140" height="65" as="geometry" />
+        </mxCell>
+
+        <mxCell id="p_axil" value="S_AXIL Slave&#xa;(32-bit Control &amp;&#xa;DFT Counters)" style="shape=process;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0F2C59;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="30" y="480" width="140" height="65" as="geometry" />
+        </mxCell>
+
+        <mxCell id="p_gmii_tx" value="GMII TX&#xa;(gmii_txd[7:0],&#xa;tx_en, tx_er)" style="shape=process;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0F2C59;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="930" y="125" width="140" height="65" as="geometry" />
+        </mxCell>
+
+        <mxCell id="p_gmii_rx" value="GMII RX&#xa;(gmii_rxd[7:0],&#xa;rx_dv, rx_er)" style="shape=process;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0F2C59;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="930" y="277" width="140" height="65" as="geometry" />
+        </mxCell>
+
+        <mxCell id="p_clk_en" value="sgmii_clk_en&#xa;(1G / 100M / 10M)" style="shape=process;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#2B5B84;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="930" y="480" width="140" height="65" as="geometry" />
+        </mxCell>
+
+        <!-- Dataflow Arrows -->
+        <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#0F2C59;strokeWidth=2;" edge="1" parent="1" source="p_saxis" target="tx_frag">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#0F2C59;strokeWidth=2;" edge="1" parent="1" source="tx_frag" target="tx_fifo">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#0F2C59;strokeWidth=2;" edge="1" parent="1" source="tx_fifo" target="tx_fsm">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#0F2C59;strokeWidth=2;" edge="1" parent="1" source="tx_fsm" target="p_gmii_tx">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e5" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#0F2C59;strokeWidth=2;" edge="1" parent="1" source="p_gmii_rx" target="rx_fsm">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#0F2C59;strokeWidth=2;" edge="1" parent="1" source="rx_fsm" target="rx_fifo">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#0F2C59;strokeWidth=2;" edge="1" parent="1" source="rx_fifo" target="rx_gate">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#0F2C59;strokeWidth=2;" edge="1" parent="1" source="rx_gate" target="p_maxis">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e9" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#0F2C59;strokeWidth=2;" edge="1" parent="1" source="p_axil" target="regs_blk">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Sideband / Flow Control / Clock Enable Arrows -->
+        <mxCell id="e10" value="req_send_xoff / xon" style="edgeStyle=orthogonalEdgeStyle;dashed=1;strokeColor=#2B5B84;strokeWidth=1.5;fontSize=10;" edge="1" parent="1" source="rx_fsm" target="tx_fsm">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" value="CSR &amp; DFT Pulses" style="edgeStyle=orthogonalEdgeStyle;dashed=1;strokeColor=#2B5B84;strokeWidth=1.5;fontSize=10;" edge="1" parent="1" source="regs_blk" target="rx_fsm">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e12" style="edgeStyle=orthogonalEdgeStyle;dashed=1;strokeColor=#2B5B84;strokeWidth=1.5;" edge="1" parent="1" source="p_clk_en" target="tx_fsm">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="900" y="512" />
+              <mxPoint x="900" y="175" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -1,0 +1,96 @@
+<mxfile host="app.diagrams.net" modified="2026-12-22T16:35:00.000Z" agent="fpga-high-speed-comms" version="24.7.0" type="device">
+  <diagram id="axis-sgmii-uvm-tb" name="axis_sgmii_bridge UVM Testbench">
+    <mxGraphModel dx="1250" dy="820" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1150" pageHeight="780" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- UVM Environment Container -->
+        <mxCell id="uvm_env" value="axis_sgmii_env (UVM 1.2 Verification Environment)" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fontStyle=1;fontSize=14;fillColor=#F8FAFC;strokeColor=#0F2C59;strokeWidth=2;spacingTop=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="1060" height="390" as="geometry" />
+        </mxCell>
+
+        <!-- Scoreboard -->
+        <mxCell id="scb" value="axis_sgmii_scoreboard (extends axis_gmii_scoreboard)&#xa;TX Predictor (Fragmentation + 0x88B5 Header + CRC-32) | RX Reassembler | DFT Counter Model" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCEAF7;strokeColor=#0F2C59;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="250" y="90" width="640" height="75" as="geometry" />
+        </mxCell>
+
+        <!-- UVM Agents -->
+        <mxCell id="agt_axil" value="axil_agent&#xa;(Master)&#xa;CSR &amp; DFT" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EBF3FA;strokeColor=#2B5B84;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="70" y="250" width="140" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="agt_saxis" value="s_axis_agent&#xa;(Master)&#xa;Client TX" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EBF3FA;strokeColor=#2B5B84;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="240" y="250" width="140" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="agt_maxis" value="m_axis_agent&#xa;(Slave + Mon)&#xa;Client RX" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EBF3FA;strokeColor=#2B5B84;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="410" y="250" width="140" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="agt_mdio" value="mdio_agent&#xa;(Master, AN=1)&#xa;Clause 22 AN" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EBF3FA;strokeColor=#2B5B84;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="590" y="250" width="140" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="agt_sgmii_rx" value="sgmii_rx_agent&#xa;(1.25G PHY)&#xa;8B/10B Serial In" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EBF3FA;strokeColor=#2B5B84;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="760" y="250" width="145" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="agt_sgmii_tx" value="sgmii_tx_agent&#xa;(1.25G Monitor)&#xa;8B/10B Serial Out" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EBF3FA;strokeColor=#2B5B84;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="930" y="250" width="145" height="80" as="geometry" />
+        </mxCell>
+
+        <!-- DUT Box -->
+        <mxCell id="dut" value="DUT: axis_sgmii_bridge #(.ENABLE_AN(0 | 1))&#xa;axis_gmii_bridge  &lt;--&gt;  PG047 LVDS SGMII PCS/PMA (pg047_sgmii_an_phy / pg047_sgmii_fixed1g_phy)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0F2C59;fontColor=#FFFFFF;strokeColor=#0F2C59;fontStyle=1;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="70" y="510" width="1005" height="90" as="geometry" />
+        </mxCell>
+
+        <!-- Analysis Port Connections to Scoreboard -->
+        <mxCell id="ap1" value="drv_ap" style="edgeStyle=orthogonalEdgeStyle;dashed=1;strokeColor=#0F2C59;strokeWidth=1.5;fontSize=10;" edge="1" parent="1" source="agt_saxis" target="scb">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ap2" value="ap" style="edgeStyle=orthogonalEdgeStyle;dashed=1;strokeColor=#0F2C59;strokeWidth=1.5;fontSize=10;" edge="1" parent="1" source="agt_maxis" target="scb">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ap3" value="drv_ap" style="edgeStyle=orthogonalEdgeStyle;dashed=1;strokeColor=#0F2C59;strokeWidth=1.5;fontSize=10;" edge="1" parent="1" source="agt_sgmii_rx" target="scb">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ap4" value="ap" style="edgeStyle=orthogonalEdgeStyle;dashed=1;strokeColor=#0F2C59;strokeWidth=1.5;fontSize=10;" edge="1" parent="1" source="agt_sgmii_tx" target="scb">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Pin-Level Interface Connections -->
+        <mxCell id="pin1" value="axil_if" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#2B5B84;strokeWidth=2;fontSize=10;" edge="1" parent="1" source="agt_axil" target="dut">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="140" y="460" /><mxPoint x="140" y="460" /></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pin2" value="s_axis_if" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#2B5B84;strokeWidth=2;fontSize=10;" edge="1" parent="1" source="agt_saxis" target="dut">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="310" y="460" /><mxPoint x="310" y="460" /></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pin3" value="m_axis_if" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#2B5B84;strokeWidth=2;fontSize=10;" edge="1" parent="1" source="dut" target="agt_maxis">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="480" y="460" /><mxPoint x="480" y="460" /></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pin4" value="mdio_if" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#2B5B84;strokeWidth=2;fontSize=10;" edge="1" parent="1" source="agt_mdio" target="dut">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="660" y="460" /><mxPoint x="660" y="460" /></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pin5" value="rxp / rxn" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#067D17;strokeWidth=2;fontSize=10;" edge="1" parent="1" source="agt_sgmii_rx" target="dut">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="832" y="460" /><mxPoint x="832" y="460" /></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pin6" value="txp / txn" style="edgeStyle=orthogonalEdgeStyle;strokeColor=#067D17;strokeWidth=2;fontSize=10;" edge="1" parent="1" source="dut" target="agt_sgmii_tx">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="1002" y="460" /><mxPoint x="1002" y="460" /></Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
