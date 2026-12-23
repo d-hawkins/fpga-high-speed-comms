@@ -1,7 +1,7 @@
 // ----------------------------------------------------------------------------
 // axil_mdio_master.sv
 //
-// 12/17/2027 D. W. Hawkins (dwh@caltech.edu)
+// 12/17/2026 D. W. Hawkins (dwh@caltech.edu)
 //
 // AXI4-Lite MDIO Master Interface.
 //
@@ -362,10 +362,11 @@ module axil_mdio_master #(
 							shift_out   <= {1'b0, ~reg_c45_mode, reg_op, reg_phy_addr, reg_reg_addr};
 							data_shift  <= reg_wr_data;
 							if (reg_pre_sup) begin
-								state        <= ST_HEADER;
-								bit_cnt      <= 6'd13;
-								mdio_out_en  <= 1'b1;
-								mdio_out_val <= 1'b0; // First ST bit is always 0
+							    state        <= ST_HEADER;
+							    bit_cnt      <= 6'd13;
+							    mdio_out_en  <= 1'b1;
+							    mdio_out_val <= 1'b0; // First ST bit (ST[1]) is always 0
+							    shift_out    <= {~reg_c45_mode, reg_op, reg_phy_addr, reg_reg_addr, 1'b0};
 							end else begin
 								state        <= ST_PREAMBLE;
 								bit_cnt      <= 6'd31;
