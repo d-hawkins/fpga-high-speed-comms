@@ -15,11 +15,12 @@ build:
 		"$(XILINX_VIVADO)/data/verilog/src/glbl.v" \
 		-f ../compile.f
 	xelab -L uvm -L xpm -L unisims_ver -L unimacro_ver -L secureip \
-		-timescale 1ns/1ps -debug typical tb_top glbl -s $(SNAPSHOT)
+		-timescale 1ns/1ps -debug all tb_top glbl -s $(SNAPSHOT)
 
 gui: build
 	@printf -- "-testplusarg UVM_TESTNAME=$(TEST)\n" > xsim_args.f
 	@printf -- "-testplusarg UVM_VERBOSITY=$(VERBOSITY)\n" >> xsim_args.f
+	@printf -- "-testplusarg GUI_MODE=1\n" >> xsim_args.f
 	xsim $(SNAPSHOT) -gui -onfinish stop -f xsim_args.f -tclbatch $(RUN_TCL)
 
 sim: build
