@@ -1,68 +1,102 @@
-TEST ?= axis_sgmii_smoke_test
-ENABLE_AN ?= 1
-TESTS = axis_sgmii_smoke_test axis_sgmii_size_sweep_test \
-        axis_sgmii_backpressure_test axis_sgmii_flow_ctrl_test \
-        axis_sgmii_err_inject_test
+REPO := $(shell git rev-parse --show-toplevel)
 
-.PHONY: ip build gui sim regress_an regress_fixed1g regress clean ip_clean
+VENDOR    ?= xilinx
+TEST      ?= axis_sgmii_smoke_test
+ENABLE_AN ?= 1
+TESTS      = axis_sgmii_smoke_test \
+             axis_sgmii_size_sweep_test \
+             axis_sgmii_backpressure_test \
+             axis_sgmii_flow_ctrl_test \
+             axis_sgmii_err_inject_test
+
+ifeq ($(VENDOR),xilinx)
+  PG047_DIR    = $(REPO)/boards/xilinx/kcu105
+  IP_SCRIPT    = compile_ip_xilinx.sh
+  IP_DEPS      = $(PG047_DIR)/pg047_sgmii_an/ip/build/export_sim/pg047_sgmii_an_phy/xsim/vlog.prj \
+                 $(PG047_DIR)/pg047_sgmii_fixed1g/ip/build/export_sim/pg047_sgmii_fixed1g_phy/xsim/vlog.prj
+  SNAPSHOT     = tb_top_$(VENDOR)_an$(ENABLE_AN)_sim
+  XELAB_ARGS   = -generic_top ENABLE_AN=$(ENABLE_AN) \
+                 -L xil_defaultlib -L gig_ethernet_pcs_pma_v17_0_0
+else ifeq ($(VENDOR),microchip)
+  # Placeholder for future Microchip PolarFire / RTG4 SGMII LVDS IP
+  IP_SCRIPT    = compile_ip_microchip.sh
+  IP_DEPS      =
+  SNAPSHOT     = tb_top_$(VENDOR)_an$(ENABLE_AN)_sim
+  XELAB_ARGS   = -generic_top ENABLE_AN=$(ENABLE_AN)
+else
+  $(error Unsupported VENDOR='$(VENDOR)'. Expected 'xilinx' or 'microchip')
+endif
+
+LOG_SUFFIX      = _$(VENDOR)_an$(ENABLE_AN)
+REGRESS_TARGETS = regress_an regress_fixed1g
+IP_STAMP        := .compile_ip_$(VENDOR).done
+EXTRA_CLEAN     = .compile_ip_*.done
+
+include $(REPO)/scripts/xsim/common.mk
+
+.PHONY: ip ip_clean compile_ip regress_an regress_fixed1g
+
+$(IP_DEPS):
+	$(MAKE) ip VENDOR=$(VENDOR)
+
+$(IP_STAMP): $(IP_DEPS)
+ifeq ($(VENDOR),xilinx)
+	bash ./$(IP_SCRIPT)
+endif
+	@touch $(IP_STAMP)
+
+compile_ip: $(IP_STAMP)
+
+$(BUILD_STAMP): $(IP_STAMP)
 
 ip:
-	$(MAKE) -C ../../../../../boards/xilinx/kcu105/pg047_sgmii_an/ip/
-	$(MAKE) -C ../../../../../boards/xilinx/kcu105/pg047_sgmii_fixed1g/ip/
-
-build:
-	bash compile_ip.sh
-	xvlog -sv -L uvm -L xpm -L xil_defaultlib \
-		-i ../../../../../vips/axil_vip/agent \
-		-i ../../../../../vips/axis_vip/agent \
-		-i ../../../../../vips/mdio_vip/agent \
-		-i ../../../../../vips/gmii_vip/agent \
-		-i ../../../../../vips/sgmii_vip/agent \
-		-i ../../../axis_gmii_bridge/tb \
-		-i ../../tb \
-		-f ../compile.f
-	@printf -- "-generic_top ENABLE_AN=1\n" > xelab_an1.f
-	@printf -- "-generic_top ENABLE_AN=0\n" > xelab_an0.f
-	xelab -L uvm -L xpm -L xil_defaultlib -L gig_ethernet_pcs_pma_v17_0_0 \
-		-L unisims_ver -L unimacro_ver -L secureip \
-		-f xelab_an1.f \
-		-timescale 1ns/1ps -debug typical tb_top xil_defaultlib.glbl -s tb_top_an1
-	xelab -L uvm -L xpm -L xil_defaultlib -L gig_ethernet_pcs_pma_v17_0_0 \
-		-L unisims_ver -L unimacro_ver -L secureip \
-		-f xelab_an0.f \
-		-timescale 1ns/1ps -debug typical tb_top xil_defaultlib.glbl -s tb_top_an0
-
-gui: build
-	@printf -- "-testplusarg UVM_TESTNAME=$(TEST)\n" > xsim_args.f
-	xsim tb_top_an$(ENABLE_AN) -f xsim_args.f -gui -tclbatch wave.tcl
-
-sim: build
-	@printf -- "-testplusarg UVM_TESTNAME=$(TEST)\n" > xsim_args.f
-	xsim tb_top_an$(ENABLE_AN) -f xsim_args.f -log $(TEST)_an$(ENABLE_AN).log -tclbatch run.tcl
-
-regress_an: build
-	@rm -f *_an1.log
-	@for t in $(TESTS); do \
-		echo "=== [ENABLE_AN=1] Running $$t ==="; \
-		printf -- "-testplusarg UVM_TESTNAME=$$t\n" > xsim_args.f; \
-		xsim tb_top_an1 -f xsim_args.f -log $${t}_an1.log -tclbatch run.tcl > /dev/null; \
-		grep -E "SCB_REPORT|UVM_ERROR|UVM_FATAL" $${t}_an1.log; \
-	done
-
-regress_fixed1g: build
-	@rm -f *_an0.log
-	@for t in $(TESTS); do \
-		echo "=== [ENABLE_AN=0] Running $$t ==="; \
-		printf -- "-testplusarg UVM_TESTNAME=$$t\n" > xsim_args.f; \
-		xsim tb_top_an0 -f xsim_args.f -log $${t}_an0.log -tclbatch run.tcl > /dev/null; \
-		grep -E "SCB_REPORT|UVM_ERROR|UVM_FATAL" $${t}_an0.log; \
-	done
-
-regress: regress_an regress_fixed1g
-
-clean:
-	rm -rf xsim.dir *.jou *.log *.pb *.wdb *.f .Xil dfx_runtime.txt
+ifeq ($(VENDOR),xilinx)
+	$(MAKE) -C $(PG047_DIR)/pg047_sgmii_an/ip/
+	$(MAKE) -C $(PG047_DIR)/pg047_sgmii_fixed1g/ip/
+else
+	@echo "No IP build rule defined yet for VENDOR=$(VENDOR)"
+endif
 
 ip_clean:
-	$(MAKE) -C ../../../../../boards/xilinx/kcu105/pg047_sgmii_an/ip/ clean
-	$(MAKE) -C ../../../../../boards/xilinx/kcu105/pg047_sgmii_fixed1g/ip/ clean
+ifeq ($(VENDOR),xilinx)
+	$(MAKE) -C $(PG047_DIR)/pg047_sgmii_an/ip/ clean
+	$(MAKE) -C $(PG047_DIR)/pg047_sgmii_fixed1g/ip/ clean
+else
+	@echo "No IP clean rule defined yet for VENDOR=$(VENDOR)"
+endif
+
+regress_an:
+	@$(MAKE) build VENDOR=$(VENDOR) ENABLE_AN=1
+	@rm -f *_$(VENDOR)_an1.log
+	@status=0; \
+	for t in $(TESTS); do \
+		t0=$$(date +%s); \
+		echo "=== [VENDOR=$(VENDOR) ENABLE_AN=1] Running $$t ==="; \
+		$(MAKE) sim TEST=$$t VENDOR=$(VENDOR) ENABLE_AN=1 > /dev/null; \
+		t1=$$(date +%s); \
+		grep -E "SCB_SUMMARY|SCB_REPORT|UVM_ERROR :|UVM_FATAL :" $${t}_$(VENDOR)_an1.log; \
+		echo "Elapsed: $$((t1 - t0))s"; \
+		if ! grep -q "UVM_ERROR :    0" $${t}_$(VENDOR)_an1.log || ! grep -q "UVM_FATAL :    0" $${t}_$(VENDOR)_an1.log; then \
+			echo "FAIL: $$t (VENDOR=$(VENDOR) ENABLE_AN=1)"; \
+			status=1; \
+		fi; \
+	done; \
+	exit $$status
+
+regress_fixed1g:
+	@$(MAKE) build VENDOR=$(VENDOR) ENABLE_AN=0
+	@rm -f *_$(VENDOR)_an0.log
+	@status=0; \
+	for t in $(TESTS); do \
+		t0=$$(date +%s); \
+		echo "=== [VENDOR=$(VENDOR) ENABLE_AN=0] Running $$t ==="; \
+		$(MAKE) sim TEST=$$t VENDOR=$(VENDOR) ENABLE_AN=0 > /dev/null; \
+		t1=$$(date +%s); \
+		grep -E "SCB_SUMMARY|SCB_REPORT|UVM_ERROR :|UVM_FATAL :" $${t}_$(VENDOR)_an0.log; \
+		echo "Elapsed: $$((t1 - t0))s"; \
+		if ! grep -q "UVM_ERROR :    0" $${t}_$(VENDOR)_an0.log || ! grep -q "UVM_FATAL :    0" $${t}_$(VENDOR)_an0.log; then \
+			echo "FAIL: $$t (VENDOR=$(VENDOR) ENABLE_AN=0)"; \
+			status=1; \
+		fi; \
+	done; \
+	exit $$status
