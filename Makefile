@@ -15,6 +15,7 @@ BOARD_IP_DIRS = \
 
 DESIGN_DIRS = \
 	$(BOARD_IP_DIRS) \
+	cores/ethernet_1g/axil_mdio_master \
 	cores/ethernet_1g/axis_gmii_bridge \
 	cores/ethernet_1g/axis_sgmii_bridge
 
@@ -26,39 +27,60 @@ ALL_SIM_DIRS = $(VIP_DIRS) $(DESIGN_DIRS)
 ip:
 	@for d in $(BOARD_IP_DIRS); do \
 		echo "=== Generating IP in $$d ==="; \
-		$(MAKE) -C $$d/sim/questa ip; \
+		$(MAKE) -C $$d/ip || exit 1; \
 	done
 
 # Run all UVM regressions in QuestaSim
 regress_questa:
-	@for d in $(ALL_SIM_DIRS); do \
-		echo "============================================================"; \
-		echo "QuestaSim Regression: $$d"; \
-		echo "============================================================"; \
-		$(MAKE) -C $$d/sim/questa regress; \
-	done
+	@t_start=$$(date +%s); \
+	for d in $(ALL_SIM_DIRS); do \
+		if [ -f "$$d/sim/questa/Makefile" ]; then \
+			echo "============================================================"; \
+			echo "QuestaSim Regression: $$d"; \
+			echo "============================================================"; \
+			$(MAKE) -C $$d/sim/questa regress || exit 1; \
+		fi; \
+	done; \
+	t_end=$$(date +%s); \
+	echo "============================================================"; \
+	echo "ALL QUESTASIM REGRESSIONS PASSED in $$((t_end - t_start))s"; \
+	echo "============================================================"
 
 # Run all UVM regressions in Vivado XSIM
 regress_xsim:
-	@for d in $(ALL_SIM_DIRS); do \
-		echo "============================================================"; \
-		echo "Vivado XSIM Regression: $$d"; \
-		echo "============================================================"; \
-		$(MAKE) -C $$d/sim/xsim regress; \
-	done
+	@t_start=$$(date +%s); \
+	for d in $(ALL_SIM_DIRS); do \
+		if [ -f "$$d/sim/xsim/Makefile" ]; then \
+			echo "============================================================"; \
+			echo "Vivado XSIM Regression: $$d"; \
+			echo "============================================================"; \
+			$(MAKE) -C $$d/sim/xsim regress || exit 1; \
+		fi; \
+	done; \
+	t_end=$$(date +%s); \
+	echo "============================================================"; \
+	echo "ALL VIVADO XSIM REGRESSIONS PASSED in $$((t_end - t_start))s"; \
+	echo "============================================================"
 
-regress: regress_questa regress_xsim
+regress:
+	@t_all_start=$$(date +%s); \
+	$(MAKE) regress_questa || exit 1; \
+	$(MAKE) regress_xsim   || exit 1; \
+	t_all_end=$$(date +%s); \
+	echo "============================================================"; \
+	echo "ALL REGRESSIONS (QUESTA + XSIM) PASSED in $$((t_all_end - t_all_start))s"; \
+	echo "============================================================"
 
 # Remove all simulator temporary/build directories (keeps generated IP cores intact)
 clean:
 	@for d in $(ALL_SIM_DIRS); do \
-		if [ -d "$$d/sim/questa" ]; then $(MAKE) -C $$d/sim/questa clean; fi; \
-		if [ -d "$$d/sim/xsim" ];   then $(MAKE) -C $$d/sim/xsim clean; fi; \
+		if [ -f "$$d/sim/questa/Makefile" ]; then $(MAKE) -C $$d/sim/questa clean; fi; \
+		if [ -f "$$d/sim/xsim/Makefile" ];   then $(MAKE) -C $$d/sim/xsim clean; fi; \
 	done
 	@if [ -d "docs" ]; then $(MAKE) -C docs clean; fi
 
 # Remove simulator outputs AND generated Vivado IP build directories
 distclean: clean
 	@for d in $(BOARD_IP_DIRS); do \
-		rm -rf $$d/ip/build; \
+		$(MAKE) -C $$d/ip clean; \
 	done
