@@ -14,6 +14,7 @@
 
 # QuestaSim / ModelSim Artifacts
 **/sim/questa/work/
+**/sim/questa/questa_lib/
 modelsim.ini
 transcript
 vsim.wlf
@@ -27,6 +28,10 @@ vsim.wlf
 xsim_args.f
 xelab_*.f
 dfx_runtime.txt
+
+# Incremental Makefile Stamp Files
+.build_*.done
+.compile_ip_*.done
 
 # LaTeX Intermediate Build Files (keep final PDF if committed via Git LFS)
 *.aux
