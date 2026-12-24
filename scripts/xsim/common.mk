@@ -2,41 +2,71 @@
 # scripts/xsim/common.mk
 # Shared Vivado XSIM rules included by core/VIP sim/xsim/Makefiles.
 # Expects REPO, TEST, and TESTS to be defined by the including Makefile.
+# Optional overrides: SNAPSHOT, XVLOG_ARGS, XELAB_ARGS, XSIM_ARGS, LOG_SUFFIX, REGRESS_TARGETS
 # ----------------------------------------------------------------------------
 
-VERBOSITY ?= UVM_MEDIUM
-SNAPSHOT  ?= tb_top_sim
-RUN_TCL   ?= $(REPO)/scripts/xsim/run_common.tcl
+VERBOSITY       ?= UVM_MEDIUM
+SNAPSHOT        ?= tb_top_sim
+RUN_TCL         ?= $(REPO)/scripts/xsim/run_common.tcl
+XVLOG_ARGS      ?=
+XELAB_ARGS      ?=
+XSIM_ARGS       ?=
+LOG_SUFFIX      ?=
+REGRESS_TARGETS ?= regress_default
+DEBUG_LVL       ?= typical
+BUILD_STAMP     := .build_$(SNAPSHOT).done
+EXTRA_CLEAN     ?=
 
-.PHONY: build gui sim regress clean
+.PHONY: build gui sim regress regress_default clean
 
-build:
+$(BUILD_STAMP):
+	@t0=$$(date +%s); \
 	xvlog -sv -L uvm -L xpm \
+		$(XVLOG_ARGS) \
 		"$(XILINX_VIVADO)/data/verilog/src/glbl.v" \
-		-f ../compile.f
+		-f ../compile.f && \
+	printf -- "%s\n" $(XELAB_ARGS) > xelab_args.f && \
 	xelab -L uvm -L xpm -L unisims_ver -L unimacro_ver -L secureip \
-		-timescale 1ns/1ps -debug all tb_top glbl -s $(SNAPSHOT)
+		-f xelab_args.f \
+		-timescale 1ns/1ps -debug $(DEBUG_LVL) tb_top glbl -s $(SNAPSHOT) && \
+	touch $(BUILD_STAMP) && \
+	t1=$$(date +%s) && \
+	echo "=== XSIM build/elaboration ($(SNAPSHOT)) time: $$((t1 - t0))s ==="
 
-gui: build
+build: $(BUILD_STAMP)
+
+gui:
+	$(MAKE) $(BUILD_STAMP) DEBUG_LVL=all
 	@printf -- "-testplusarg UVM_TESTNAME=$(TEST)\n" > xsim_args.f
 	@printf -- "-testplusarg UVM_VERBOSITY=$(VERBOSITY)\n" >> xsim_args.f
 	@printf -- "-testplusarg GUI_MODE=1\n" >> xsim_args.f
-	xsim $(SNAPSHOT) -gui -onfinish stop -f xsim_args.f -tclbatch $(RUN_TCL)
+	xsim $(SNAPSHOT) -gui -onfinish stop $(XSIM_ARGS) -f xsim_args.f -tclbatch $(RUN_TCL)
 
-sim: build
+sim: $(BUILD_STAMP)
 	@printf -- "-testplusarg UVM_TESTNAME=$(TEST)\n" > xsim_args.f
 	@printf -- "-testplusarg UVM_VERBOSITY=$(VERBOSITY)\n" >> xsim_args.f
-	xsim $(SNAPSHOT) -onfinish quit -f xsim_args.f -log $(TEST).log -tclbatch $(RUN_TCL)
+	xsim $(SNAPSHOT) -onfinish quit $(XSIM_ARGS) -f xsim_args.f -log $(TEST)$(LOG_SUFFIX).log -tclbatch $(RUN_TCL)
 
-regress: build
+regress:
+	@t_start=$$(date +%s); \
+	$(MAKE) $(REGRESS_TARGETS); \
+	rc=$$?; \
+	t_end=$$(date +%s); \
+	echo "=== Total XSIM regression time: $$((t_end - t_start))s ==="; \
+	exit $$rc
+
+regress_default: $(BUILD_STAMP)
 	@rm -f *.log
 	@status=0; \
 	for t in $(TESTS); do \
+		t0=$$(date +%s); \
 		echo "=== Running $$t ==="; \
 		printf -- "-testplusarg UVM_TESTNAME=$$t\n" > xsim_args.f; \
 		printf -- "-testplusarg UVM_VERBOSITY=$(VERBOSITY)\n" >> xsim_args.f; \
-		xsim $(SNAPSHOT) -onfinish quit -f xsim_args.f -log $$t.log -tclbatch $(RUN_TCL) > /dev/null; \
+		xsim $(SNAPSHOT) -onfinish quit $(XSIM_ARGS) -f xsim_args.f -log $$t.log -tclbatch $(RUN_TCL) > /dev/null; \
+		t1=$$(date +%s); \
 		grep -E "SCB_SUMMARY|SCB_REPORT|UVM_ERROR :|UVM_FATAL :" $$t.log; \
+		echo "Elapsed: $$((t1 - t0))s"; \
 		if ! grep -q "UVM_ERROR :    0" $$t.log || ! grep -q "UVM_FATAL :    0" $$t.log; then \
 			echo "FAIL: $$t"; \
 			status=1; \
@@ -45,4 +75,4 @@ regress: build
 	exit $$status
 
 clean:
-	rm -rf xsim.dir *.jou *.log *.pb *.wdb *.f .Xil dfx_runtime.txt
+	rm -rf xsim.dir *.jou *.log *.pb *.wdb *.f .Xil .build_*.done dfx_runtime.txt $(EXTRA_CLEAN)
