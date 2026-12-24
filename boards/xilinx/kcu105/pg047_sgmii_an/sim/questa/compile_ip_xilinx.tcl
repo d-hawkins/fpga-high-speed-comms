@@ -3,8 +3,9 @@
 # Compiles and maps Xilinx KCU105 PG047 SGMII AN IP library for QuestaSim.
 # ----------------------------------------------------------------------------
 
-set SCRIPT_DIR     [file dirname [file normalize [info script]]]
-set REPO           [file normalize "$SCRIPT_DIR/../../../../.."]
+onerror {quit -code 1}
+
+set REPO           [file normalize [exec git rev-parse --show-toplevel]]
 set SIM_QUESTA_DIR [pwd]
 set IP_EXPORT_DIR  [file normalize "../../ip/build/export_sim/pg047_sgmii_an_phy/questa"]
 set IP_COMPILE_DO  "$IP_EXPORT_DIR/compile.do"

@@ -15,12 +15,28 @@ LOG_SUFFIX      ?=
 REGRESS_TARGETS ?= regress_default
 EXTRA_CLEAN     ?=
 BUILD_STAMP     := .build_questa.done
+LIC_RETRIES     ?= 3
+LIC_DELAY       ?= 5
+
+define RUN_VSIM_WITH_RETRY
+	attempt=1; \
+	while [ $$attempt -le $(LIC_RETRIES) ]; do \
+		vsim -c -l $(1) -do "$(2); quit -f" > /dev/null; \
+		if grep -Eq "vsim-7099|Failure to checkout" $(1); then \
+			echo "License checkout failed (attempt $$attempt/$(LIC_RETRIES)), retrying in $(LIC_DELAY)s..."; \
+			sleep $(LIC_DELAY); \
+			attempt=$$((attempt + 1)); \
+		else \
+			break; \
+		fi; \
+	done
+endef
 
 .PHONY: build gui sim regress regress_default clean
 
 $(BUILD_STAMP):
 	@t0=$$(date +%s); \
-	vsim -licqueue -c -l compile_questa.log -do "set COMPILE_ONLY 1; set GLBL_TOP \"$(GLBL_TOP)\"; set VLOG_ARGS {$(VLOG_ARGS)}; $(EXTRA_TCL) source $(RUN_TCL); quit -f" && \
+	$(call RUN_VSIM_WITH_RETRY,compile_questa.log,set COMPILE_ONLY 1; set GLBL_TOP "$(GLBL_TOP)"; set VLOG_ARGS {$(VLOG_ARGS)}; $(EXTRA_TCL) source $(RUN_TCL)) && \
 	touch $(BUILD_STAMP) && \
 	t1=$$(date +%s) && \
 	echo "=== QuestaSim build/compile time: $$((t1 - t0))s ==="
@@ -28,10 +44,10 @@ $(BUILD_STAMP):
 build: $(BUILD_STAMP)
 
 gui: $(BUILD_STAMP)
-	vsim -licqueue -do "set TEST_NAME $(TEST); set VERBOSITY $(VERBOSITY); set GLBL_TOP \"$(GLBL_TOP)\"; set VSIM_EXTRA_ARGS {$(VSIM_EXTRA_ARGS)}; $(EXTRA_TCL) source $(RUN_TCL)"
+	vsim -do "set TEST_NAME $(TEST); set VERBOSITY $(VERBOSITY); set GLBL_TOP \"$(GLBL_TOP)\"; set VSIM_EXTRA_ARGS {$(VSIM_EXTRA_ARGS)}; $(EXTRA_TCL) source $(RUN_TCL)"
 
 sim: $(BUILD_STAMP)
-	vsim -licqueue -c -l $(TEST)$(LOG_SUFFIX).log -do "set TEST_NAME $(TEST); set VERBOSITY $(VERBOSITY); set GLBL_TOP \"$(GLBL_TOP)\"; set VSIM_EXTRA_ARGS {$(VSIM_EXTRA_ARGS)}; $(EXTRA_TCL) source $(RUN_TCL); quit -f"
+	@$(call RUN_VSIM_WITH_RETRY,$(TEST)$(LOG_SUFFIX).log,set TEST_NAME $(TEST); set VERBOSITY $(VERBOSITY); set GLBL_TOP "$(GLBL_TOP)"; set VSIM_EXTRA_ARGS {$(VSIM_EXTRA_ARGS)}; $(EXTRA_TCL) source $(RUN_TCL))
 
 regress:
 	@t_start=$$(date +%s); \
@@ -47,7 +63,7 @@ regress_default: $(BUILD_STAMP)
 	for t in $(TESTS); do \
 		t0=$$(date +%s); \
 		echo "=== Running $$t ==="; \
-		vsim -licqueue -c -l $$t.log -do "set TEST_NAME $$t; set VERBOSITY $(VERBOSITY); set GLBL_TOP \"$(GLBL_TOP)\"; set VSIM_EXTRA_ARGS {$(VSIM_EXTRA_ARGS)}; $(EXTRA_TCL) source $(RUN_TCL); quit -f" > /dev/null; \
+		$(call RUN_VSIM_WITH_RETRY,$$t.log,set TEST_NAME $$t; set VERBOSITY $(VERBOSITY); set GLBL_TOP "$(GLBL_TOP)"; set VSIM_EXTRA_ARGS {$(VSIM_EXTRA_ARGS)}; $(EXTRA_TCL) source $(RUN_TCL)); \
 		t1=$$(date +%s); \
 		grep -E "SCB_SUMMARY|SCB_REPORT|UVM_ERROR :|UVM_FATAL :" $$t.log; \
 		echo "Elapsed: $$((t1 - t0))s"; \

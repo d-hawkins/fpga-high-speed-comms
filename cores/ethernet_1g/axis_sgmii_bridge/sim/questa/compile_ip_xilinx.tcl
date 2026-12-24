@@ -3,8 +3,9 @@
 # Compiles and maps Xilinx KCU105 PG047 SGMII AN and Fixed-1G IP libraries.
 # ----------------------------------------------------------------------------
 
-set SCRIPT_DIR     [file dirname [file normalize [info script]]]
-set REPO           [file normalize "$SCRIPT_DIR/../../../../.."]
+onerror {quit -code 1}
+
+set REPO           [file normalize [exec git rev-parse --show-toplevel]]
 set SIM_QUESTA_DIR [pwd]
 set AN_EXPORT_DIR  [file normalize "$REPO/boards/xilinx/kcu105/pg047_sgmii_an/ip/build/export_sim/pg047_sgmii_an_phy/questa"]
 set FIX_EXPORT_DIR [file normalize "$REPO/boards/xilinx/kcu105/pg047_sgmii_fixed1g/ip/build/export_sim/pg047_sgmii_fixed1g_phy/questa"]

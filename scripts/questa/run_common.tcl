@@ -3,8 +3,7 @@
 # Shared QuestaSim compile & run script for all UVM testbenches.
 # ----------------------------------------------------------------------------
 
-set SCRIPT_DIR [file dirname [file normalize [info script]]]
-set REPO       [file normalize "$SCRIPT_DIR/../.."]
+set REPO [file normalize [exec git rev-parse --show-toplevel]]
 
 if {![info exists VERBOSITY]}       { set VERBOSITY "UVM_MEDIUM" }
 if {![info exists VLOG_ARGS]}       { set VLOG_ARGS "" }
@@ -65,3 +64,4 @@ if {[batch_mode] == 0} {
 }
 
 run -all
+
