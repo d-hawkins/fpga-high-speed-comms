@@ -20,7 +20,7 @@ BUILD_STAMP     := .build_questa.done
 
 $(BUILD_STAMP):
 	@t0=$$(date +%s); \
-	vsim -c -l compile_questa.log -do "set COMPILE_ONLY 1; set GLBL_TOP \"$(GLBL_TOP)\"; set VLOG_ARGS {$(VLOG_ARGS)}; $(EXTRA_TCL) source $(RUN_TCL); quit -f" && \
+	vsim -licqueue -c -l compile_questa.log -do "set COMPILE_ONLY 1; set GLBL_TOP \"$(GLBL_TOP)\"; set VLOG_ARGS {$(VLOG_ARGS)}; $(EXTRA_TCL) source $(RUN_TCL); quit -f" && \
 	touch $(BUILD_STAMP) && \
 	t1=$$(date +%s) && \
 	echo "=== QuestaSim build/compile time: $$((t1 - t0))s ==="
@@ -28,10 +28,10 @@ $(BUILD_STAMP):
 build: $(BUILD_STAMP)
 
 gui: $(BUILD_STAMP)
-	vsim -do "set TEST_NAME $(TEST); set VERBOSITY $(VERBOSITY); set GLBL_TOP \"$(GLBL_TOP)\"; set VSIM_EXTRA_ARGS {$(VSIM_EXTRA_ARGS)}; $(EXTRA_TCL) source $(RUN_TCL)"
+	vsim -licqueue -do "set TEST_NAME $(TEST); set VERBOSITY $(VERBOSITY); set GLBL_TOP \"$(GLBL_TOP)\"; set VSIM_EXTRA_ARGS {$(VSIM_EXTRA_ARGS)}; $(EXTRA_TCL) source $(RUN_TCL)"
 
 sim: $(BUILD_STAMP)
-	vsim -c -l $(TEST)$(LOG_SUFFIX).log -do "set TEST_NAME $(TEST); set VERBOSITY $(VERBOSITY); set GLBL_TOP \"$(GLBL_TOP)\"; set VSIM_EXTRA_ARGS {$(VSIM_EXTRA_ARGS)}; $(EXTRA_TCL) source $(RUN_TCL); quit -f"
+	vsim -licqueue -c -l $(TEST)$(LOG_SUFFIX).log -do "set TEST_NAME $(TEST); set VERBOSITY $(VERBOSITY); set GLBL_TOP \"$(GLBL_TOP)\"; set VSIM_EXTRA_ARGS {$(VSIM_EXTRA_ARGS)}; $(EXTRA_TCL) source $(RUN_TCL); quit -f"
 
 regress:
 	@t_start=$$(date +%s); \
@@ -47,7 +47,7 @@ regress_default: $(BUILD_STAMP)
 	for t in $(TESTS); do \
 		t0=$$(date +%s); \
 		echo "=== Running $$t ==="; \
-		vsim -c -l $$t.log -do "set TEST_NAME $$t; set VERBOSITY $(VERBOSITY); set GLBL_TOP \"$(GLBL_TOP)\"; set VSIM_EXTRA_ARGS {$(VSIM_EXTRA_ARGS)}; $(EXTRA_TCL) source $(RUN_TCL); quit -f" > /dev/null; \
+		vsim -licqueue -c -l $$t.log -do "set TEST_NAME $$t; set VERBOSITY $(VERBOSITY); set GLBL_TOP \"$(GLBL_TOP)\"; set VSIM_EXTRA_ARGS {$(VSIM_EXTRA_ARGS)}; $(EXTRA_TCL) source $(RUN_TCL); quit -f" > /dev/null; \
 		t1=$$(date +%s); \
 		grep -E "SCB_SUMMARY|SCB_REPORT|UVM_ERROR :|UVM_FATAL :" $$t.log; \
 		echo "Elapsed: $$((t1 - t0))s"; \
