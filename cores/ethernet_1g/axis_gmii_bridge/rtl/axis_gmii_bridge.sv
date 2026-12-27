@@ -64,8 +64,8 @@ module axis_gmii_bridge #(
   logic        ctrl_soft_rst;
   logic [47:0] cfg_local_mac;
   logic [47:0] cfg_remote_mac;
-  logic [11:0] cfg_xoff_high_wm;
-  logic [11:0] cfg_xon_low_wm;
+  logic [15:0] cfg_xoff_high_wm;
+  logic [15:0] cfg_xon_low_wm;
   logic [31:0] cfg_xoff_timeout;
 
   logic        sts_tx_paused;
@@ -92,7 +92,8 @@ module axis_gmii_bridge #(
   assign core_rst_n = rst_n & ~ctrl_soft_rst;
 
   axis_gmii_bridge_regs #(
-    .ENABLE_AN (ENABLE_AN)
+    .ENABLE_AN  (ENABLE_AN),
+    .FIFO_DEPTH (FIFO_DEPTH)
   ) u_regs (
     .clk                  (clk),
     .rst_n                (rst_n),
