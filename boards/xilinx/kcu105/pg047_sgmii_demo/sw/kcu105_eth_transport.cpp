@@ -62,33 +62,35 @@ static inline size_t bpf_wordalign(size_t x) {
     return (x + 3u) & ~3u;
 }
 
-using fn_PacketGetAdapterNames   = int (*)(char*, unsigned long*);
-using fn_PacketOpenAdapter       = void* (*)(const char*);
-using fn_PacketCloseAdapter      = void (*)(void*);
-using fn_PacketSetHwFilter       = int (*)(void*, uint32_t);
-using fn_PacketSetBuff           = int (*)(void*, int);
-using fn_PacketSetReadTimeout    = int (*)(void*, int);
-using fn_PacketSetMinToCopy      = int (*)(void*, int);
-using fn_PacketAllocatePacket    = void* (*)(void);
-using fn_PacketFreePacket        = void (*)(void*);
-using fn_PacketInitPacket        = void (*)(void*, void*, uint32_t);
-using fn_PacketSendPackets       = uint32_t (*)(void*, void*, uint32_t, int);
-using fn_PacketReceivePacket     = int (*)(void*, void*, int);
+using fn_PacketGetAdapterNames     = int (*)(char*, unsigned long*);
+using fn_PacketOpenAdapter         = void* (*)(const char*);
+using fn_PacketCloseAdapter        = void (*)(void*);
+using fn_PacketSetHwFilter         = int (*)(void*, uint32_t);
+using fn_PacketSetBuff             = int (*)(void*, int);
+using fn_PacketSetReadTimeout      = int (*)(void*, int);
+using fn_PacketSetMinToCopy        = int (*)(void*, int);
+using fn_PacketAllocatePacket      = void* (*)(void);
+using fn_PacketFreePacket          = void (*)(void*);
+using fn_PacketInitPacket          = void (*)(void*, void*, uint32_t);
+using fn_PacketSendPackets         = uint32_t (*)(void*, void*, uint32_t, int);
+using fn_PacketReceivePacket       = int (*)(void*, void*, int);
+using fn_PacketSetLoopbackBehavior = int (*)(void*, int);
 
 struct PacketApi {
     HMODULE dll = nullptr;
-    fn_PacketGetAdapterNames get_adapter_names = nullptr;
-    fn_PacketOpenAdapter     open_adapter      = nullptr;
-    fn_PacketCloseAdapter    close_adapter     = nullptr;
-    fn_PacketSetHwFilter     set_hw_filter     = nullptr;
-    fn_PacketSetBuff         set_buff          = nullptr;
-    fn_PacketSetReadTimeout  set_read_timeout  = nullptr;
-    fn_PacketSetMinToCopy    set_min_to_copy   = nullptr;
-    fn_PacketAllocatePacket  allocate_packet   = nullptr;
-    fn_PacketFreePacket      free_packet       = nullptr;
-    fn_PacketInitPacket      init_packet       = nullptr;
-    fn_PacketSendPackets     send_packets      = nullptr;
-    fn_PacketReceivePacket   receive_packet    = nullptr;
+    fn_PacketGetAdapterNames     get_adapter_names     = nullptr;
+    fn_PacketOpenAdapter         open_adapter          = nullptr;
+    fn_PacketCloseAdapter        close_adapter         = nullptr;
+    fn_PacketSetHwFilter         set_hw_filter         = nullptr;
+    fn_PacketSetBuff             set_buff              = nullptr;
+    fn_PacketSetReadTimeout      set_read_timeout      = nullptr;
+    fn_PacketSetMinToCopy        set_min_to_copy       = nullptr;
+    fn_PacketAllocatePacket      allocate_packet       = nullptr;
+    fn_PacketFreePacket          free_packet           = nullptr;
+    fn_PacketInitPacket          init_packet           = nullptr;
+    fn_PacketSendPackets         send_packets          = nullptr;
+    fn_PacketReceivePacket       receive_packet        = nullptr;
+    fn_PacketSetLoopbackBehavior set_loopback_behavior = nullptr;
 
     bool load() {
         char sysdir[MAX_PATH] = {0};
@@ -110,18 +112,22 @@ struct PacketApi {
             }
             return true;
         };
-        return sym(get_adapter_names, "PacketGetAdapterNames") &&
-               sym(open_adapter,      "PacketOpenAdapter") &&
-               sym(close_adapter,     "PacketCloseAdapter") &&
-               sym(set_hw_filter,     "PacketSetHwFilter") &&
-               sym(set_buff,          "PacketSetBuff") &&
-               sym(set_read_timeout,  "PacketSetReadTimeout") &&
-               sym(set_min_to_copy,   "PacketSetMinToCopy") &&
-               sym(allocate_packet,   "PacketAllocatePacket") &&
-               sym(free_packet,       "PacketFreePacket") &&
-               sym(init_packet,       "PacketInitPacket") &&
-               sym(send_packets,      "PacketSendPackets") &&
-               sym(receive_packet,    "PacketReceivePacket");
+        bool ok = sym(get_adapter_names, "PacketGetAdapterNames") &&
+                  sym(open_adapter,      "PacketOpenAdapter") &&
+                  sym(close_adapter,     "PacketCloseAdapter") &&
+                  sym(set_hw_filter,     "PacketSetHwFilter") &&
+                  sym(set_buff,          "PacketSetBuff") &&
+                  sym(set_read_timeout,  "PacketSetReadTimeout") &&
+                  sym(set_min_to_copy,   "PacketSetMinToCopy") &&
+                  sym(allocate_packet,   "PacketAllocatePacket") &&
+                  sym(free_packet,       "PacketFreePacket") &&
+                  sym(init_packet,       "PacketInitPacket") &&
+                  sym(send_packets,      "PacketSendPackets") &&
+                  sym(receive_packet,    "PacketReceivePacket");
+        if (!ok) return false;
+        set_loopback_behavior = reinterpret_cast<fn_PacketSetLoopbackBehavior>(
+            reinterpret_cast<void*>(GetProcAddress(dll, "PacketSetLoopbackBehavior")));
+        return true;
     }
 
     ~PacketApi() {
@@ -246,6 +252,7 @@ int main(int argc, char** argv) {
     double target_mb    = 0.0;
     uint16_t payload_sz = 1400;
     uint32_t batch_pkts = 64;
+    uint32_t pace_us    = 0;
 
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
@@ -261,9 +268,11 @@ int main(int argc, char** argv) {
             payload_sz = static_cast<uint16_t>(std::atoi(argv[++i]));
         } else if (a == "--batch" && i + 1 < argc) {
             batch_pkts = static_cast<uint32_t>(std::atoi(argv[++i]));
+        } else if (a == "--pace-us" && i + 1 < argc) {
+            pace_us = static_cast<uint32_t>(std::atoi(argv[++i]));
         } else {
             std::cerr << "Usage: " << argv[0]
-                      << " [--list-ifaces] --iface <name> [--frames N | --mb M] [--payload 46..1496] [--batch 64]\n";
+                      << " [--list-ifaces] --iface <name> [--frames N | --mb M] [--payload 46..1496] [--batch 64] [--pace-us 0]\n";
             return 1;
         }
     }
@@ -325,9 +334,14 @@ int main(int argc, char** argv) {
     }
 
     api.set_hw_filter(rx_adapter, NDIS_PACKET_TYPE_PROMISCUOUS);
-    api.set_buff(rx_adapter, 32 * 1024 * 1024);
+    if (api.set_loopback_behavior) {
+        api.set_loopback_behavior(rx_adapter, 2); // 2 = NPF_DISABLE_LOOPBACK
+    }
+    if (!api.set_buff(rx_adapter, 16 * 1024 * 1024)) {
+        api.set_buff(rx_adapter, 4 * 1024 * 1024);
+    }
     api.set_read_timeout(rx_adapter, 1);
-    api.set_min_to_copy(rx_adapter, 1);
+    api.set_min_to_copy(rx_adapter, 32768);
 
     std::vector<uint8_t> proto_payload(payload_sz);
     std::mt19937 rng(0x12345678);
@@ -342,7 +356,8 @@ int main(int argc, char** argv) {
 
     // Background RX thread draining PacketReceivePacket bulk buffers (20B bpf_hdr)
     std::thread rx_thread([&]() {
-        std::vector<uint8_t> rx_buf(256 * 1024);
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+        std::vector<uint8_t> rx_buf(4 * 1024 * 1024);
         void* rx_pkt = api.allocate_packet();
         api.init_packet(rx_pkt, rx_buf.data(), static_cast<uint32_t>(rx_buf.size()));
 
@@ -435,6 +450,14 @@ int main(int argc, char** argv) {
         if (tx_rc == 0) {
             std::cerr << "PacketSendPackets failed at frame " << sent << "\n";
             break;
+        }
+        if (pace_us > 0) {
+            auto pace_until = std::chrono::steady_clock::now() + std::chrono::microseconds(pace_us);
+            while (std::chrono::steady_clock::now() < pace_until) {
+                YieldProcessor();
+            }
+        } else {
+            std::this_thread::yield();
         }
     }
 
