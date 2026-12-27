@@ -11,7 +11,8 @@ VIP_DIRS = \
 
 BOARD_IP_DIRS = \
 	boards/xilinx/kcu105/pg047_sgmii_an \
-	boards/xilinx/kcu105/pg047_sgmii_fixed1g
+	boards/xilinx/kcu105/pg047_sgmii_fixed1g \
+	boards/xilinx/kcu105/pg047_sgmii_demo
 
 DESIGN_DIRS = \
 	$(BOARD_IP_DIRS) \
@@ -79,8 +80,9 @@ clean:
 	done
 	@if [ -d "docs" ]; then $(MAKE) -C docs clean; fi
 
-# Remove simulator outputs AND generated Vivado IP build directories
+# Remove simulator outputs AND generated Vivado IP / bitstream build directories
 distclean: clean
 	@for d in $(BOARD_IP_DIRS); do \
-		$(MAKE) -C $$d/ip clean; \
+		if [ -f "$$d/ip/Makefile" ];     then $(MAKE) -C $$d/ip clean; fi; \
+		if [ -f "$$d/vivado/Makefile" ]; then $(MAKE) -C $$d/vivado clean; fi; \
 	done
