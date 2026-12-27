@@ -1,6 +1,7 @@
 `timescale 1ns/1ps
 
 module axis_gmii_bridge #(
+  parameter bit ENABLE_AN      = 1'b0,
   parameter int MAX_FRAG_BYTES = 1496,
   parameter int FIFO_DEPTH     = 2048
 ) (
@@ -48,7 +49,11 @@ module axis_gmii_bridge #(
   output logic        gmii_tx_er,
   input  logic [7:0]  gmii_rxd,
   input  logic        gmii_rx_dv,
-  input  logic        gmii_rx_er
+  input  logic        gmii_rx_er,
+
+  // Optional SGMII PCS/PMA Link Status Inputs (clk domain)
+  input  logic        sts_an_interrupt,
+  input  logic [15:0] sts_status_vector
 );
 
   logic        ctrl_tx_en;
@@ -86,7 +91,9 @@ module axis_gmii_bridge #(
 
   assign core_rst_n = rst_n & ~ctrl_soft_rst;
 
-  axis_gmii_bridge_regs u_regs (
+  axis_gmii_bridge_regs #(
+    .ENABLE_AN (ENABLE_AN)
+  ) u_regs (
     .clk                  (clk),
     .rst_n                (rst_n),
     .s_axil_awaddr        (s_axil_awaddr),
@@ -123,6 +130,8 @@ module axis_gmii_bridge #(
     .sts_tx_fifo_empty    (sts_tx_fifo_empty),
     .sts_rx_fifo_full     (sts_rx_fifo_full),
     .sts_rx_fifo_empty    (sts_rx_fifo_empty),
+    .sts_an_interrupt     (sts_an_interrupt),
+    .sts_status_vector    (sts_status_vector),
     .inc_tx_pkt           (inc_tx_pkt),
     .inc_rx_pkt           (inc_rx_pkt),
     .inc_drop_crc         (inc_drop_crc),

@@ -1,6 +1,8 @@
 `timescale 1ns/1ps
 
-module axis_gmii_bridge_regs (
+module axis_gmii_bridge_regs #(
+  parameter bit ENABLE_AN = 1'b0
+) (
   input  logic        clk,
   input  logic        rst_n,
 
@@ -44,6 +46,8 @@ module axis_gmii_bridge_regs (
   input  logic        sts_tx_fifo_empty,
   input  logic        sts_rx_fifo_full,
   input  logic        sts_rx_fifo_empty,
+  input  logic        sts_an_interrupt,
+  input  logic [15:0] sts_status_vector,
 
   input  logic        inc_tx_pkt,
   input  logic        inc_rx_pkt,
@@ -209,6 +213,19 @@ module axis_gmii_bridge_regs (
           6'h0C: s_axil_rdata <= cnt_drop_type;
           6'h0D: s_axil_rdata <= cnt_seq_err;
           6'h0E: s_axil_rdata <= {cnt_flow_rx, cnt_flow_tx};
+          6'h0F: begin
+            // Synthesis code
+            s_axil_rdata <= {ENABLE_AN, 14'd0, sts_an_interrupt, sts_status_vector};
+            //
+          	// Protect against the AXI Protocol Checker seeing 'z or 'x on the bus
+            //
+            // synthesis translate_off
+            for (int b = 0; b < 16; b++) begin
+              s_axil_rdata[b] <= (sts_status_vector[b] === 1'b1);
+            end
+            s_axil_rdata[16] <= (sts_an_interrupt === 1'b1);
+            // synthesis translate_on
+          end
           default: s_axil_rdata <= 32'hDEAD_BEEF;
         endcase
       end else begin
