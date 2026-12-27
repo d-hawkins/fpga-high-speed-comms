@@ -4,7 +4,10 @@
 
 # Vivado IP & Project Build Outputs (regenerated via gen_ip.tcl)
 **/ip/build/
-.Xil/
+**/ip/bd_build/
+**/vivado/build/
+**/sim/*/bd_build/
+**/.Xil/
 *.jou
 *.log
 *.str
