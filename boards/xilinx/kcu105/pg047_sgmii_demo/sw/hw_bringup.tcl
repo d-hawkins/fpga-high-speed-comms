@@ -233,14 +233,18 @@ proc kcu105_bringup {} {
 			$pcs dump_detailed
 		}
 
-		puts "=== 6. Checking Final SGMII Link Status & Bridge Counters ==="
+		puts "=== 6. Checking Final Board GPIO, SGMII Link & Bridge Counters ==="
 		set st [$gpio read_ch2]
 		set pb [expr {($st >> 24) & 0x1F}]
 		set sw [expr {($st >> 20) & 0x0F}]
+		set lb [expr {$st & 0xFFFF}]
 		set sv [$bridge get_status_vector]
-		puts [format "  Board GPIO: PB=0x%02X, SW=0x%X | Bridge status_vector=0x%04X (link_up=%d, sync=%d)" \
-			$pb $sw $sv [expr {$sv & 1}] [expr {($sv >> 1) & 1}]]
+		puts [format "  Board GPIO (0x0008): status=0x%08X (PB=0x%02X, SW=0x%X, eth_reset_n=%d, ctrl_lb=0x%04X)" \
+			$st $pb $sw [expr {($st >> 16) & 1}] $lb]
+		puts [format "  SGMII Link (0x303C): status_vector=0x%04X (link_up=%d, sync=%d)" \
+			$sv [expr {$sv & 1}] [expr {($sv >> 1) & 1}]]
 		$bridge dump_stats
+
 	}
 }
 
@@ -352,10 +356,13 @@ proc kcu105_status {} {
 		set st        [$gpio read_ch2]
 		set pb        [expr {($st >> 24) & 0x1F}]
 		set sw        [expr {($st >> 20) & 0x0F}]
+		set lb        [expr {$st & 0xFFFF}]
 		set enable_an [$bridge get_enable_an]
 		set sv        [$bridge get_status_vector]
-		puts [format "KCU105 GPIO=0x%08X (PB=0x%02X, SW=0x%X, eth_reset_n=%d) | Bridge ENABLE_AN=%d, status_vector=0x%04X (link_up=%d, sync=%d)" \
-			$st $pb $sw [expr {($st >> 16) & 1}] $enable_an $sv [expr {$sv & 1}] [expr {($sv >> 1) & 1}]]
+		puts [format "Board GPIO (0x0008): status=0x%08X (PB=0x%02X, SW=0x%X, eth_reset_n=%d, ctrl_lb=0x%04X)" \
+			$st $pb $sw [expr {($st >> 16) & 1}] $lb]
+		puts [format "SGMII Link (0x303C): ENABLE_AN=%d, status_vector=0x%04X (link_up=%d, sync=%d)" \
+			$enable_an $sv [expr {$sv & 1}] [expr {($sv >> 1) & 1}]]
 		$extphy dump_detailed
 		$bridge dump_stats
 	}
