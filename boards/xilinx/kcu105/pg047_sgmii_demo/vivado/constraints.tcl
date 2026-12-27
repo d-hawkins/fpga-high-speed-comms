@@ -144,13 +144,54 @@ create_pblock pb_axis_sgmii
 # Add the AXIS-to-SGMII Bridge instance u7
 add_cells_to_pblock [get_pblocks pb_axis_sgmii] [get_cells -quiet [list u7]]
 
-# Hand-drawn boundary after non-PBlock run (quarter of a clock region)
-resize_pblock [get_pblocks pb_axis_sgmii] -add { \
-	SLICE_X49Y90:SLICE_X61Y119  \
-	DSP48E2_X8Y36:DSP48E2_X9Y47 \
-	IOB_X1Y78:IOB_X1Y103        \
-	RAMB18_X6Y36:RAMB18_X6Y47   \
-	RAMB36_X6Y18:RAMB36_X6Y23   \
+if {0} {
+
+	# FIFO_DEPTH = 2048
+	# -----------------
+
+	# Hand-drawn boundary after non-PBlock run (quarter of a clock region)
+	resize_pblock [get_pblocks pb_axis_sgmii] -add { \
+		SLICE_X49Y90:SLICE_X61Y119  \
+		DSP48E2_X8Y36:DSP48E2_X9Y47 \
+		IOB_X1Y78:IOB_X1Y103        \
+		RAMB18_X6Y36:RAMB18_X6Y47   \
+		RAMB36_X6Y18:RAMB36_X6Y23   \
+	}
+
+} else {
+
+	# FIFO_DEPTH = 32768
+	# ------------------
+	#
+	# The utilization report indicates 26 BRAMs are required. There are 3
+	# columns of 12 BRAMs per clock region (36), so a single clock region
+	# should have been sufficient, but it was not, so two were allocated.
+	#
+	# Highlight the BRAM in the design using:
+	#
+	# highlight_objects -color yellow [get_cells -hierarchical -filter {PRIMITIVE_GROUP == BMEM || PRIMITIVE_GROUP == BLOCKRAM}]
+	#
+	# The BRAM was placed in 2 x 13 BRAM columns. It was then noticed that
+	# the clock regions on the right side of the KCU105 die only have
+	# 2 columns of BRAM, whereas the left side has 3 columns.
+	#
+	# Given that only two extra BRAMs in the second clock region are
+	# required, the block was changed to 1.5 regions.
+	#
+
+	# 2 clock regions
+#	resize_pblock [get_pblocks pb_axis_sgmii] -add \
+#		CLOCKREGION_X2Y0:CLOCKREGION_X2Y1
+
+	# 1.5 clock regions
+	resize_pblock [get_pblocks pb_axis_sgmii] -add { \
+		SLICE_X49Y60:SLICE_X75Y149   \
+		DSP48E2_X8Y24:DSP48E2_X13Y59 \
+		IOB_X1Y52:IOB_X1Y129         \
+		RAMB18_X6Y24:RAMB18_X7Y59    \
+		RAMB36_X6Y12:RAMB36_X7Y29    \
+	}
+
 }
 
 # Place all logic within the PBlock
@@ -163,4 +204,3 @@ set_property CONTAIN_ROUTING FALSE [get_pblocks pb_axis_sgmii]
 # - This was done in the example design for to separate the bridge logic
 #   from the debug and AXI logic when viewed using the "Device" view
 set_property EXCLUDE_PLACEMENT TRUE [get_pblocks pb_axis_sgmii]
-
