@@ -293,7 +293,7 @@ proc get_pin_constraints {} {
 	dict set pin qspi1_io(3) {PACKAGE_PIN R22  IOSTANDARD LVCMOS18  OFFCHIP_TERM NONE}
 
 	# -------------------------------------------------------------------------
-	# Ethernet Interface
+	# Ethernet MDIO Interface
 	# -------------------------------------------------------------------------
 	#
 	# * Marvell PHY (p38 [1])
@@ -304,6 +304,28 @@ proc get_pin_constraints {} {
 	dict set pin eth_phy_int_n {PACKAGE_PIN K25  IOSTANDARD LVCMOS18  OFFCHIP_TERM NONE}
 	dict set pin eth_phy_mdc   {PACKAGE_PIN L25  IOSTANDARD LVCMOS18  OFFCHIP_TERM NONE}
 	dict set pin eth_phy_mdio  {PACKAGE_PIN H26  IOSTANDARD LVCMOS18  OFFCHIP_TERM NONE}
+
+	# -------------------------------------------------------------------------
+	# Ethernet LVDS Interface
+	# -------------------------------------------------------------------------
+	#
+	# * Marvell PHY (p38 [1])
+	# * FPGA pins on Bank 65 HR at 1.8V (p7 [1])
+	# * SGMIICLK_P/N has external 100-ohm termination
+	# * SGMII_RX_P/N has external 100-ohm termination
+	# * Pin I/O standard is not LVDS due to the use of the HR bank
+	# * Pin constraints were determined by creating a KCU105 board project,
+	#   a new block design, dropping the board-aware "Onboard PHY" ethernet
+	#   component onto the canvas, and then opening the "IP Example Design" for
+	#   that component. The XDC constraints in that example design provided
+	#   the necessary I/O standard: differential HSTL 1.8V.
+	#
+	dict set pin eth_phy_sgmii_clk_p {PACKAGE_PIN P26  IOSTANDARD DIFF_HSTL_I_18  OFFCHIP_TERM NONE}
+	dict set pin eth_phy_sgmii_clk_n {PACKAGE_PIN N26  IOSTANDARD DIFF_HSTL_I_18  OFFCHIP_TERM NONE}
+	dict set pin eth_phy_sgmii_rx_p  {PACKAGE_PIN P24  IOSTANDARD DIFF_HSTL_I_18  OFFCHIP_TERM NONE}
+	dict set pin eth_phy_sgmii_rx_n  {PACKAGE_PIN P25  IOSTANDARD DIFF_HSTL_I_18  OFFCHIP_TERM NONE}
+	dict set pin eth_phy_sgmii_tx_p  {PACKAGE_PIN N24  IOSTANDARD DIFF_HSTL_I_18  OFFCHIP_TERM NONE}
+	dict set pin eth_phy_sgmii_tx_n  {PACKAGE_PIN M24  IOSTANDARD DIFF_HSTL_I_18  OFFCHIP_TERM NONE}
 
 	# -------------------------------------------------------------------------
 	# PCIe Interface
