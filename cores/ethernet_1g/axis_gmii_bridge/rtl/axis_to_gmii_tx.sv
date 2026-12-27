@@ -81,7 +81,7 @@ module axis_to_gmii_tx #(
     .PACKET_FIFO        ("true"),
     .PROG_EMPTY_THRESH  (16),
     .PROG_FULL_THRESH   (FIFO_DEPTH - 64),
-    .RD_DATA_COUNT_WIDTH(12),
+    .RD_DATA_COUNT_WIDTH($clog2(FIFO_DEPTH) + 1),
     .RELATED_CLOCKS     (0),
     .SIM_ASSERT_CHK     (0),
     .TDATA_WIDTH        (8),
@@ -89,7 +89,7 @@ module axis_to_gmii_tx #(
     .TID_WIDTH          (1),
     .TUSER_WIDTH        (1),
     .USE_ADV_FEATURES   ("0808"),
-    .WR_DATA_COUNT_WIDTH(12)
+    .WR_DATA_COUNT_WIDTH($clog2(FIFO_DEPTH) + 1)
   ) u_tx_pkt_fifo (
     .s_aclk             (clk),
     .s_aresetn          (rst_n),
@@ -128,18 +128,18 @@ module axis_to_gmii_tx #(
 
   // Fragment metadata queue: {frag_is_eop, frag_len[10:0]}
   logic [10:0] len_cnt_acc;
-  logic [11:0] frag_len_q [0:15];
-  logic [3:0]  len_wr_ptr;
-  logic [3:0]  len_rd_ptr;
+  logic [11:0] frag_len_q [0:511];
+  logic [8:0]  len_wr_ptr;
+  logic [8:0]  len_rd_ptr;
 
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
       len_cnt_acc <= 11'd0;
-      len_wr_ptr  <= 4'd0;
+      len_wr_ptr  <= 9'd0;
     end else if (fifo_s_tvalid && fifo_s_tready) begin
       if (fifo_s_tlast) begin
         frag_len_q[len_wr_ptr] <= {s_axis_tlast, len_cnt_acc + 11'd1};
-        len_wr_ptr             <= len_wr_ptr + 4'd1;
+        len_wr_ptr             <= len_wr_ptr + 9'd1;
         len_cnt_acc            <= 11'd0;
       end else begin
         len_cnt_acc <= len_cnt_acc + 11'd1;
@@ -224,7 +224,7 @@ module axis_to_gmii_tx #(
       gmii_txd        <= 8'h00;
       gmii_tx_en      <= 1'b0;
       gmii_tx_er      <= 1'b0;
-      len_rd_ptr      <= 4'd0;
+      len_rd_ptr      <= 9'd0;
       ack_flow_ctrl   <= 1'b0;
       inc_tx_pkt      <= 1'b0;
       inc_flow_tx     <= 1'b0;
@@ -254,7 +254,7 @@ module axis_to_gmii_tx #(
               cur_ctrl_op     <= 2'b00;
               cur_is_eop      <= frag_len_q[len_rd_ptr][11];
               cur_payload_len <= {5'd0, frag_len_q[len_rd_ptr][10:0]};
-              len_rd_ptr      <= len_rd_ptr + 4'd1;
+              len_rd_ptr      <= len_rd_ptr + 9'd1;
               inc_tx_pkt      <= 1'b1;
               byte_idx        <= 5'd0;
               state           <= ST_PREAMBLE;
