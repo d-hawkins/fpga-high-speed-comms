@@ -53,3 +53,7 @@ dfx_runtime.txt
 Thumbs.db
 *.swp
 *~
+
+# Compiled Host Binaries
+*.exe
+*.o
