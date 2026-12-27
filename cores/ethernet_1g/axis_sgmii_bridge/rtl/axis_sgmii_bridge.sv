@@ -3,7 +3,8 @@
 module axis_sgmii_bridge #(
   parameter bit ENABLE_AN      = 1'b1,
   parameter int MAX_FRAG_BYTES = 1496,
-  parameter int FIFO_DEPTH     = 2048
+  parameter int FIFO_DEPTH     = 2048,
+  parameter int SIM_MODE       = 0       // 0 for synthesis
 ) (
   // 625 MHz LVDS Reference Clock & Async Reset
   input  logic        refclk625_p,
@@ -86,50 +87,55 @@ module axis_sgmii_bridge #(
   // 1. AXI4-Stream <-> GMII Tunnel Bridge Core
   // ===========================================================================
   axis_gmii_bridge #(
+    .ENABLE_AN      (ENABLE_AN),
     .MAX_FRAG_BYTES (MAX_FRAG_BYTES),
     .FIFO_DEPTH     (FIFO_DEPTH)
   ) u_bridge (
-    .clk            (clk125_out),
-    .rst_n          (rst125_n_out),
+    .clk               (clk125_out),
+    .rst_n             (rst125_n_out),
 
-    .s_axil_awaddr  (s_axil_awaddr),
-    .s_axil_awvalid (s_axil_awvalid),
-    .s_axil_awready (s_axil_awready),
-    .s_axil_wdata   (s_axil_wdata),
-    .s_axil_wstrb   (s_axil_wstrb),
-    .s_axil_wvalid  (s_axil_wvalid),
-    .s_axil_wready  (s_axil_wready),
-    .s_axil_bresp   (s_axil_bresp),
-    .s_axil_bvalid  (s_axil_bvalid),
-    .s_axil_bready  (s_axil_bready),
+    .s_axil_awaddr     (s_axil_awaddr),
+    .s_axil_awvalid    (s_axil_awvalid),
+    .s_axil_awready    (s_axil_awready),
+    .s_axil_wdata      (s_axil_wdata),
+    .s_axil_wstrb      (s_axil_wstrb),
+    .s_axil_wvalid     (s_axil_wvalid),
+    .s_axil_wready     (s_axil_wready),
+    .s_axil_bresp      (s_axil_bresp),
+    .s_axil_bvalid     (s_axil_bvalid),
+    .s_axil_bready     (s_axil_bready),
 
-    .s_axil_araddr  (s_axil_araddr),
-    .s_axil_arvalid (s_axil_arvalid),
-    .s_axil_arready (s_axil_arready),
-    .s_axil_rdata   (s_axil_rdata),
-    .s_axil_rresp   (s_axil_rresp),
-    .s_axil_rvalid  (s_axil_rvalid),
-    .s_axil_rready  (s_axil_rready),
+    .s_axil_araddr     (s_axil_araddr),
+    .s_axil_arvalid    (s_axil_arvalid),
+    .s_axil_arready    (s_axil_arready),
+    .s_axil_rdata      (s_axil_rdata),
+    .s_axil_rresp      (s_axil_rresp),
+    .s_axil_rvalid     (s_axil_rvalid),
+    .s_axil_rready     (s_axil_rready),
 
-    .s_axis_tdata   (s_axis_tdata),
-    .s_axis_tvalid  (s_axis_tvalid),
-    .s_axis_tready  (s_axis_tready),
-    .s_axis_tlast   (s_axis_tlast),
-    .s_axis_tuser   (s_axis_tuser),
+    .s_axis_tdata      (s_axis_tdata),
+    .s_axis_tvalid     (s_axis_tvalid),
+    .s_axis_tready     (s_axis_tready),
+    .s_axis_tlast      (s_axis_tlast),
+    .s_axis_tuser      (s_axis_tuser),
 
-    .m_axis_tdata   (m_axis_tdata),
-    .m_axis_tvalid  (m_axis_tvalid),
-    .m_axis_tready  (m_axis_tready),
-    .m_axis_tlast   (m_axis_tlast),
-    .m_axis_tuser   (m_axis_tuser),
+    .m_axis_tdata      (m_axis_tdata),
+    .m_axis_tvalid     (m_axis_tvalid),
+    .m_axis_tready     (m_axis_tready),
+    .m_axis_tlast      (m_axis_tlast),
+    .m_axis_tuser      (m_axis_tuser),
 
-    .sgmii_clk_en   (sgmii_clk_en),
-    .gmii_txd       (gmii_txd),
-    .gmii_tx_en     (gmii_tx_en),
-    .gmii_tx_er     (gmii_tx_er),
-    .gmii_rxd       (gmii_rxd),
-    .gmii_rx_dv     (gmii_rx_dv),
-    .gmii_rx_er     (gmii_rx_er)
+    .sgmii_clk_en      (sgmii_clk_en),
+    .gmii_txd          (gmii_txd),
+    .gmii_tx_en        (gmii_tx_en),
+    .gmii_tx_er        (gmii_tx_er),
+    .gmii_rxd          (gmii_rxd),
+    .gmii_rx_dv        (gmii_rx_dv),
+    .gmii_rx_er        (gmii_rx_er),
+
+    .sts_an_interrupt  (an_interrupt),
+    .sts_status_vector (status_vector)
+
   );
 
   // ===========================================================================
@@ -144,9 +150,13 @@ module axis_sgmii_bridge #(
       assign speed_is_10_100 = (status_vector[11:10] === 2'b01) || (status_vector[11:10] === 2'b00);
       assign speed_is_100    = (status_vector[11:10] === 2'b01);
 
-      pg047_sgmii_an_phy #(
-        .EXAMPLE_SIMULATION (1)
-      ) u_phy_an (
+      pg047_sgmii_an_phy
+      // synthesis translate_off
+      #(
+        .EXAMPLE_SIMULATION (SIM_MODE)
+      )
+      // synthesis translate_on
+      u_phy_an (
         .txp                  (txp),
         .txn                  (txn),
         .rxp                  (rxp),
@@ -199,9 +209,13 @@ module axis_sgmii_bridge #(
       assign mdio_t       = 1'b1;
       assign an_interrupt = 1'b0;
 
-      pg047_sgmii_fixed1g_phy #(
-        .EXAMPLE_SIMULATION (1)
-      ) u_phy_fixed1g (
+      pg047_sgmii_fixed1g_phy
+      // synthesis translate_off
+      #(
+        .EXAMPLE_SIMULATION (SIM_MODE)
+      )
+      // synthesis translate_on
+      u_phy_fixed1g (
         .refclk625_p          (refclk625_p),
         .refclk625_n          (refclk625_n),
         .clk125_out           (clk125_out),

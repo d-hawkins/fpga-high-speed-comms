@@ -203,6 +203,10 @@ class axis_sgmii_smoke_test extends axis_sgmii_base_test;
     axil_write(8'h14, 32'h0000_02AA);
     axil_read(8'h08, rd_val);
     if (rd_val !== 32'h2233_4455) `uvm_error("REG_CHK", "LOCAL_MAC_LO readback mismatch")
+    axil_read(8'h3C, rd_val);
+    if (rd_val[31] !== enable_an || rd_val[1:0] !== 2'b11) begin
+      `uvm_error("REG_CHK", $sformatf("LINK_INFO (0x3C) mismatch: got 0x%08h (exp ENABLE_AN=%0b, link_up=1, sync=1)", rd_val, enable_an))
+    end
 
     tx_seq = bridge_axis_pkt_seq::type_id::create("tx_seq");
     tx_seq.pkt_len = 64;

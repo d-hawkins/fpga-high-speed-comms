@@ -115,7 +115,8 @@ module tb_top #(
   axis_sgmii_bridge #(
     .ENABLE_AN      (ENABLE_AN),
     .MAX_FRAG_BYTES (1496),
-    .FIFO_DEPTH     (2048)
+    .FIFO_DEPTH     (2048),
+    .SIM_MODE       (1)
   ) dut (
     .refclk625_p    (refclk625_p),
     .refclk625_n    (refclk625_n),
