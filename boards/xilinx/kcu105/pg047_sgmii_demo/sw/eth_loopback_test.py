@@ -12,6 +12,7 @@ Requirements:
 Usage:
   python eth_loopback_test.py --iface "Ethernet" --count 32
   python eth_loopback_test.py --iface "Ethernet" --count 2000 --inter 0
+  python eth_loopback_test.py --iface "Ethernet" --count 10000 --payload 1400 --fast
   python eth_loopback_test.py --list-ifaces
 """
 
@@ -21,9 +22,9 @@ import struct
 import threading
 import time
 from collections import Counter
-from typing import Dict, List
+from typing import Dict, List, Optional
 
-from scapy.all import AsyncSniffer, Ether, Raw, get_if_list, sendp
+from scapy.all import AsyncSniffer, Ether, Raw, conf, get_if_list, sendp
 
 # Default MACs matching axis_gmii_bridge_regs.sv reset defaults
 FPGA_LOCAL_MAC = "02:00:00:00:00:01"
@@ -33,12 +34,14 @@ TUNNEL_ETHERTYPE = 0x88B5
 # Tunnel flags (SOP=1, EOP=1 for single-frame packets)
 FLAG_SOP_EOP = 0x03
 
+
 def build_tunnel_frames(
     count: int,
     dst_mac: str = FPGA_LOCAL_MAC,
     src_mac: str = HOST_REMOTE_MAC,
     min_payload: int = 46,
     max_payload: int = 1400,
+    fixed_payload: Optional[int] = None,
 ) -> List[Ether]:
     """
     Constructs Ethernet Tunnel frames matching gmii_to_axis_rx / axis_to_gmii_tx:
@@ -56,8 +59,10 @@ def build_tunnel_frames(
 
     for i in range(count):
         seq_num = i & 0xFF
-        plen = max(min_payload, 46) + ((i * 73) % span)
-        # Embed 4-byte unique frame index at the start of the payload body
+        if fixed_payload is not None:
+            plen = fixed_payload
+        else:
+            plen = max(min_payload, 46) + ((i * 73) % span)
         body = struct.pack("!I", i) + os.urandom(plen - 4)
 
         pad_len = max(0, 42 - plen)
@@ -83,6 +88,15 @@ def main() -> int:
         "-c", "--count", type=int, default=32, help="Number of frames to send (default: 32)"
     )
     parser.add_argument(
+        "--mb", type=float, default=0.0, help="Target megabytes of payload to stream (overrides --count)"
+    )
+    parser.add_argument(
+        "--payload", type=int, default=None, help="Fixed payload size in bytes (46..1496)"
+    )
+    parser.add_argument(
+        "--fast", action="store_true", help="Use pre-serialized raw L2socket.send() for high throughput"
+    )
+    parser.add_argument(
         "--inter", type=float, default=0.001, help="Inter-packet gap in seconds (default: 0.001)"
     )
     parser.add_argument(
@@ -101,8 +115,17 @@ def main() -> int:
     if not args.iface:
         parser.error("--iface is required (use --list-ifaces to inspect interface names)")
 
-    tx_frames = build_tunnel_frames(args.count)
-    total_wire_bytes = sum(len(bytes(p)) + 4 for p in tx_frames)  # +4B Ethernet FCS
+    if args.payload is not None and not (46 <= args.payload <= 1496):
+        parser.error("--payload must be between 46 and 1496 bytes")
+
+    count = args.count
+    if args.mb > 0.0:
+        avg_plen = args.payload if args.payload is not None else 723
+        count = max(1, int((args.mb * 1e6) / avg_plen))
+
+    tx_frames = build_tunnel_frames(count, fixed_payload=args.payload)
+    raw_frames = [bytes(p) for p in tx_frames]
+    total_wire_bytes = sum(len(r) + 4 for r in raw_frames)  # +4B Ethernet FCS
 
     expected_by_idx: Dict[int, bytes] = {
         idx: bytes(pkt[Raw].load) for idx, pkt in enumerate(tx_frames)
@@ -111,6 +134,9 @@ def main() -> int:
     rx_lock = threading.Lock()
     rx_records: List[tuple] = []
     all_received = threading.Event()
+    tx_paused = threading.Event()
+    xoff_cnt = [0]
+    xon_cnt = [0]
     t_last_rx = [0.0]
 
     def on_rx(pkt) -> None:
@@ -119,15 +145,24 @@ def main() -> int:
         eth = pkt[Ether]
         if eth.type != TUNNEL_ETHERTYPE:
             return
-        # Ignore outgoing TX frames echoed by the OS packet capture driver
         if eth.src.lower() != FPGA_LOCAL_MAC or eth.dst.lower() != HOST_REMOTE_MAC:
             return
 
         payload = bytes(pkt[Raw].load)
+        if len(payload) >= 4 and (payload[0] & 0x04) != 0:
+            ctrl_op = (payload[0] >> 3) & 0x03
+            if ctrl_op == 0x01:
+                tx_paused.set()
+                xoff_cnt[0] += 1
+            elif ctrl_op == 0x02:
+                tx_paused.clear()
+                xon_cnt[0] += 1
+            return
+
         with rx_lock:
             rx_records.append((eth.src.lower(), eth.dst.lower(), payload))
             t_last_rx[0] = time.monotonic()
-            if len(rx_records) >= args.count:
+            if len(rx_records) >= count:
                 all_received.set()
 
     # 1. Start background sniffer BEFORE transmitting
@@ -138,12 +173,23 @@ def main() -> int:
         store=False,
     )
     sniffer.start()
-    time.sleep(0.1)
+    time.sleep(0.15)
 
     # 2. Transmit all frames in parallel with the active sniffer
-    print(f"Sending {args.count} tunnel frames ({total_wire_bytes / 1e6:.2f} MB) on '{args.iface}'...")
+    mode_str = "L2socket fast" if args.fast else "sendp"
+    print(f"Sending {count} tunnel frames ({total_wire_bytes / 1e6:.2f} MB) on '{args.iface}' [{mode_str}]...")
     t0 = time.monotonic()
-    sendp(tx_frames, iface=args.iface, inter=args.inter, verbose=False)
+    if args.fast:
+        sock = conf.L2socket(iface=args.iface)
+        try:
+            for pkt in tx_frames:
+                while tx_paused.is_set():
+                    time.sleep(0.0001)
+                sock.send(pkt)
+        finally:
+            sock.close()
+    else:
+        sendp(tx_frames, iface=args.iface, inter=args.inter, verbose=False)
     tx_elapsed = time.monotonic() - t0
 
     # 3. Wait for all looped-back frames to arrive
@@ -158,15 +204,18 @@ def main() -> int:
     passed = 0
     failed = 0
     out_of_order = 0
+    max_seen_idx = -1
     seen_indices: Counter = Counter()
 
-    for pos, (rx_src, rx_dst, rx_payload) in enumerate(captured):
+    for rx_src, rx_dst, rx_payload in captured:
         if len(rx_payload) < 8:
             failed += 1
             continue
         frame_idx = struct.unpack("!I", rx_payload[4:8])[0]
-        if frame_idx != pos:
+        if frame_idx < max_seen_idx:
             out_of_order += 1
+        else:
+            max_seen_idx = frame_idx
         seen_indices[frame_idx] += 1
 
         exp_payload = expected_by_idx.get(frame_idx)
@@ -176,8 +225,6 @@ def main() -> int:
             continue
 
         rx_trimmed = rx_payload[: len(exp_payload)]
-        # Byte 1 of Raw payload (wire byte 15) is the FPGA TX autonomous seq_num counter;
-        # verify flags (byte 0), payload length (bytes 2..3), and payload body (bytes 4..)
         header_and_body_ok = (
             rx_trimmed[0] == exp_payload[0]
             and rx_trimmed[2:] == exp_payload[2:]
@@ -192,9 +239,10 @@ def main() -> int:
     pps = len(captured) / rtt_elapsed
 
     print(
-        f"Loopback Summary: Sent={args.count}, Received={len(captured)}, "
+        f"Loopback Summary: Sent={count}, Received={len(captured)}, "
         f"Passed={passed}, Failed={failed}, Missing={missing}, "
-        f"Duplicates={duplicates}, OutOfOrder={out_of_order}"
+        f"Duplicates={duplicates}, OutOfOrder={out_of_order}, "
+        f"XOFF={xoff_cnt[0]}, XON={xon_cnt[0]}"
     )
     print(
         f"Throughput: {pps:,.0f} pps | {mbps:.2f} Mbps "
@@ -202,6 +250,7 @@ def main() -> int:
     )
 
     return 0 if (failed == 0 and missing == 0 and duplicates == 0) else 1
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
