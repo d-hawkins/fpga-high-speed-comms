@@ -21,7 +21,7 @@ module kcu105 #(
 		// AXIS-to-SGMII Bridge parameters
 		parameter bit ENABLE_AN      = 1'b1,
 		parameter int MAX_FRAG_BYTES = 1496,
-		parameter int FIFO_DEPTH     = 2048,
+		parameter int FIFO_DEPTH     = 32768,
 		parameter int SIM_MODE       = 0      // 0 for synthesis
 	) (
 
