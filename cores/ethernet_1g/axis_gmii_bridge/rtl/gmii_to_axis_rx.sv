@@ -26,8 +26,8 @@ module gmii_to_axis_rx #(
   input  logic        ctrl_promiscuous,
   input  logic        ctrl_pass_bad_frames,
   input  logic [47:0] cfg_local_mac,
-  input  logic [11:0] cfg_xoff_high_wm,
-  input  logic [11:0] cfg_xon_low_wm,
+  input  logic [15:0] cfg_xoff_high_wm,
+  input  logic [15:0] cfg_xon_low_wm,
   input  logic [31:0] cfg_xoff_timeout,
 
   output logic        tx_paused,
@@ -94,12 +94,12 @@ module gmii_to_axis_rx #(
   logic        fifo_m_tvalid;
   logic        fifo_m_tready;
   logic        fifo_m_tlast;
-  logic [11:0] fifo_wr_count;
+  logic [$clog2(FIFO_DEPTH):0] fifo_wr_count;
 
   // Per-frame verdict metadata queue: {keep_pkt, bad_flag, pkt_eop}
-  logic [2:0]  meta_q [0:31];
-  logic [4:0]  meta_wr_ptr;
-  logic [4:0]  meta_rd_ptr;
+  logic [2:0]  meta_q [0:511];
+  logic [8:0]  meta_wr_ptr;
+  logic [8:0]  meta_rd_ptr;
   logic        meta_empty;
 
   assign meta_empty        = (meta_wr_ptr == meta_rd_ptr);
@@ -126,7 +126,7 @@ module gmii_to_axis_rx #(
       fifo_s_tdata    <= 8'd0;
       fifo_s_tvalid   <= 1'b0;
       fifo_s_tlast    <= 1'b0;
-      meta_wr_ptr     <= 5'd0;
+      meta_wr_ptr     <= 9'd0;
       inc_rx_pkt      <= 1'b0;
       inc_drop_crc    <= 1'b0;
       inc_drop_mac    <= 1'b0;
@@ -188,7 +188,7 @@ module gmii_to_axis_rx #(
 
           if (rx_bytes_pushed) begin
             meta_q[meta_wr_ptr] <= {keep_frame, !frame_good, rx_flags[0]};
-            meta_wr_ptr         <= meta_wr_ptr + 5'd1;
+            meta_wr_ptr         <= meta_wr_ptr + 9'd1;
           end
           rx_state <= RX_IDLE;
         end else begin
@@ -278,7 +278,7 @@ module gmii_to_axis_rx #(
     .PACKET_FIFO        ("false"),
     .PROG_EMPTY_THRESH  (16),
     .PROG_FULL_THRESH   (FIFO_DEPTH - 64),
-    .RD_DATA_COUNT_WIDTH(12),
+    .RD_DATA_COUNT_WIDTH($clog2(FIFO_DEPTH) + 1),
     .RELATED_CLOCKS     (0),
     .SIM_ASSERT_CHK     (0),
     .TDATA_WIDTH        (8),
@@ -286,7 +286,7 @@ module gmii_to_axis_rx #(
     .TID_WIDTH          (1),
     .TUSER_WIDTH        (1),
     .USE_ADV_FEATURES   ("080C"),
-    .WR_DATA_COUNT_WIDTH(12)
+    .WR_DATA_COUNT_WIDTH($clog2(FIFO_DEPTH) + 1)
   ) u_rx_pkt_fifo (
     .s_aclk             (clk),
     .s_aresetn          (rst_n),
@@ -336,9 +336,9 @@ module gmii_to_axis_rx #(
 
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
-      meta_rd_ptr <= 5'd0;
+      meta_rd_ptr <= 9'd0;
     end else if (!meta_empty && fifo_m_tvalid && fifo_m_tready && fifo_m_tlast) begin
-      meta_rd_ptr <= meta_rd_ptr + 5'd1;
+      meta_rd_ptr <= meta_rd_ptr + 9'd1;
     end
   end
 
