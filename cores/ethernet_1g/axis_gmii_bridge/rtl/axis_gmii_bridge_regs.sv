@@ -1,7 +1,8 @@
 `timescale 1ns/1ps
 
 module axis_gmii_bridge_regs #(
-  parameter bit ENABLE_AN = 1'b0
+  parameter bit ENABLE_AN = 1'b0,
+  parameter int FIFO_DEPTH = 2048
 ) (
   input  logic        clk,
   input  logic        rst_n,
@@ -35,8 +36,8 @@ module axis_gmii_bridge_regs #(
   output logic        ctrl_soft_rst,
   output logic [47:0] cfg_local_mac,
   output logic [47:0] cfg_remote_mac,
-  output logic [11:0] cfg_xoff_high_wm,
-  output logic [11:0] cfg_xon_low_wm,
+  output logic [15:0] cfg_xoff_high_wm,
+  output logic [15:0] cfg_xon_low_wm,
   output logic [31:0] cfg_xoff_timeout,
 
   // Status & Counter Inputs (1-cycle increment pulses from TX/RX datapaths)
@@ -83,8 +84,8 @@ module axis_gmii_bridge_regs #(
 
   assign cfg_local_mac        = reg_local_mac;
   assign cfg_remote_mac       = reg_remote_mac;
-  assign cfg_xoff_high_wm     = reg_flow_thresh[11:0];
-  assign cfg_xon_low_wm       = reg_flow_thresh[27:16];
+  assign cfg_xoff_high_wm     = reg_flow_thresh[15:0];
+  assign cfg_xon_low_wm       = reg_flow_thresh[31:16];
   assign cfg_xoff_timeout     = reg_xoff_timeout;
 
   logic        aw_latched;
@@ -113,7 +114,7 @@ module axis_gmii_bridge_regs #(
       reg_ctrl         <= 32'h0000_0007; // tx_en=1, rx_en=1, flow_ctrl_en=1
       reg_local_mac    <= 48'h02_00_00_00_00_01;
       reg_remote_mac   <= 48'h02_00_00_00_00_02;
-      reg_flow_thresh  <= {4'h0, 12'd512, 4'h0, 12'd1536};
+      reg_flow_thresh  <= {16'(FIFO_DEPTH / 4), 16'((FIFO_DEPTH * 3) / 4)};
       reg_xoff_timeout <= 32'd125_000;
 
       cnt_tx_pkt       <= 32'd0;
