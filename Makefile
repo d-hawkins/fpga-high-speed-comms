@@ -85,4 +85,5 @@ distclean: clean
 	@for d in $(BOARD_IP_DIRS); do \
 		if [ -f "$$d/ip/Makefile" ];     then $(MAKE) -C $$d/ip clean; fi; \
 		if [ -f "$$d/vivado/Makefile" ]; then $(MAKE) -C $$d/vivado clean; fi; \
+		if [ -f "$$d/sw/Makefile" ];     then $(MAKE) -C $$d/sw clean; fi; \
 	done
