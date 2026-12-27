@@ -274,7 +274,7 @@ module gmii_to_axis_rx #(
     .CLOCKING_MODE      ("common_clock"),
     .ECC_MODE           ("no_ecc"),
     .FIFO_DEPTH         (FIFO_DEPTH),
-    .FIFO_MEMORY_TYPE   ("auto"),
+    .FIFO_MEMORY_TYPE   ("block"),
     .PACKET_FIFO        ("false"),
     .PROG_EMPTY_THRESH  (16),
     .PROG_FULL_THRESH   (FIFO_DEPTH - 64),
@@ -285,7 +285,7 @@ module gmii_to_axis_rx #(
     .TDEST_WIDTH        (1),
     .TID_WIDTH          (1),
     .TUSER_WIDTH        (1),
-    .USE_ADV_FEATURES   ("0004"),
+    .USE_ADV_FEATURES   ("080C"),
     .WR_DATA_COUNT_WIDTH(12)
   ) u_rx_pkt_fifo (
     .s_aclk             (clk),

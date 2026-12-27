@@ -77,7 +77,7 @@ module axis_to_gmii_tx #(
     .CLOCKING_MODE      ("common_clock"),
     .ECC_MODE           ("no_ecc"),
     .FIFO_DEPTH         (FIFO_DEPTH),
-    .FIFO_MEMORY_TYPE   ("auto"),
+    .FIFO_MEMORY_TYPE   ("block"),
     .PACKET_FIFO        ("true"),
     .PROG_EMPTY_THRESH  (16),
     .PROG_FULL_THRESH   (FIFO_DEPTH - 64),
@@ -88,7 +88,7 @@ module axis_to_gmii_tx #(
     .TDEST_WIDTH        (1),
     .TID_WIDTH          (1),
     .TUSER_WIDTH        (1),
-    .USE_ADV_FEATURES   ("0000"),
+    .USE_ADV_FEATURES   ("0808"),
     .WR_DATA_COUNT_WIDTH(12)
   ) u_tx_pkt_fifo (
     .s_aclk             (clk),
