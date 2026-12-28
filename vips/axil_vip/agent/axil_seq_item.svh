@@ -3,9 +3,9 @@
 
 class axil_seq_item extends uvm_sequence_item;
   rand axil_op_e                       op;
-  rand logic [`AXIL_MAX_ADDR_W-1:0]    addr;
-  rand logic [`AXIL_MAX_DATA_W-1:0]    data;
-  rand logic [(`AXIL_MAX_DATA_W/8)-1:0] wstrb;
+  rand logic [AXIL_MAX_ADDR_W-1:0]     addr;
+  rand logic [AXIL_MAX_DATA_W-1:0]     data;
+  rand logic [(AXIL_MAX_DATA_W/8)-1:0] wstrb;
   rand logic [2:0]                     prot;
   axil_resp_e                          resp;
 

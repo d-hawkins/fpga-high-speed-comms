@@ -1,13 +1,8 @@
 `ifndef AXIL_TYPES_SVH
 `define AXIL_TYPES_SVH
 
-`ifndef AXIL_MAX_ADDR_W
-  `define AXIL_MAX_ADDR_W 64
-`endif
-
-`ifndef AXIL_MAX_DATA_W
-  `define AXIL_MAX_DATA_W 64
-`endif
+parameter int AXIL_MAX_ADDR_W = 64;
+parameter int AXIL_MAX_DATA_W = 64;
 
 typedef enum bit {
   AXIL_MODE_MASTER  = 1'b0,

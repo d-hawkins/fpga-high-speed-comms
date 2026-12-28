@@ -13,11 +13,11 @@ class axil_accessor extends uvm_object;
   endfunction
 
   virtual function int get_addr_width();
-    return 32;
+    return AXIL_MAX_ADDR_W;
   endfunction
 
   virtual function int get_data_width();
-    return 32;
+    return AXIL_MAX_DATA_W;
   endfunction
 
   virtual task reset_master();
