@@ -1,13 +1,7 @@
 REPO := $(shell git rev-parse --show-toplevel)
 
 VENDOR    ?= xilinx
-TEST      ?= axis_sgmii_smoke_test
 ENABLE_AN ?= 1
-TESTS      = axis_sgmii_smoke_test \
-             axis_sgmii_size_sweep_test \
-             axis_sgmii_backpressure_test \
-             axis_sgmii_flow_ctrl_test \
-             axis_sgmii_err_inject_test
 
 ifeq ($(VENDOR),xilinx)
   PG047_DIR = $(REPO)/boards/xilinx/kcu105

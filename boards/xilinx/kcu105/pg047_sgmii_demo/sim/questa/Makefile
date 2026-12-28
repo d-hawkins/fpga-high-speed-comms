@@ -1,9 +1,6 @@
 REPO := $(shell git rev-parse --show-toplevel)
 
 ENABLE_AN ?= 1
-TEST      ?= kcu105_smoke_test
-TESTS     = kcu105_smoke_test \
-            kcu105_rand_frame_test
 
 EXTRA_TCL       = set ENABLE_AN $(ENABLE_AN);
 LOG_SUFFIX      = _an$(ENABLE_AN)

@@ -2,13 +2,7 @@ set REPO [file normalize [exec git rev-parse --show-toplevel]]
 source "$REPO/scripts/questa/questa.tcl"
 questasim_tool_check
 
-set TESTS [list \
-	axis_sgmii_smoke_test \
-	axis_sgmii_size_sweep_test \
-	axis_sgmii_backpressure_test \
-	axis_sgmii_flow_ctrl_test \
-	axis_sgmii_err_inject_test \
-]
+set TESTS [questa_read_tests "../tests.lst"]
 
 if {![info exists VENDOR]}    { set VENDOR "xilinx" }
 if {![info exists ENABLE_AN]} { set ENABLE_AN 1 }

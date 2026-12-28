@@ -1,10 +1,13 @@
 # ----------------------------------------------------------------------------
 # scripts/xsim/common.mk
-# Shared Vivado XSIM rules included by core/VIP sim/xsim/Makefiles.
-# Expects REPO, TEST, and TESTS to be defined by the including Makefile.
+# Shared Vivado XSIM rules included by core/VIP/board sim/xsim/Makefiles.
+# Expects REPO to be defined by the including Makefile, and ../tests.lst to
+# list the UVM tests (one per line).
 # Optional overrides: SNAPSHOT, XVLOG_ARGS, XELAB_ARGS, XSIM_ARGS, LOG_SUFFIX, REGRESS_TARGETS
 # ----------------------------------------------------------------------------
 
+TESTS           ?= $(shell grep -vE '^[[:space:]]*(#|$$)' ../tests.lst)
+TEST            ?= $(firstword $(TESTS))
 VERBOSITY       ?= UVM_MEDIUM
 SNAPSHOT        ?= tb_top_sim
 RUN_TCL         ?= $(REPO)/scripts/xsim/run_common.tcl

@@ -13,10 +13,7 @@ set REPO [file normalize [exec git rev-parse --show-toplevel]]
 source "$REPO/scripts/questa/questa.tcl"
 questasim_tool_check
 
-set TESTS [list \
-	kcu105_smoke_test \
-	kcu105_rand_frame_test \
-]
+set TESTS [questa_read_tests "../tests.lst"]
 
 if {![info exists ENABLE_AN]} { set ENABLE_AN 1 }
 if {![info exists VERBOSITY]} { set VERBOSITY "UVM_MEDIUM" }

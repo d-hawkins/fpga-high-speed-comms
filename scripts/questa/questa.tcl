@@ -13,6 +13,9 @@ proc questasim_tool_check {} {
 	if {[lsearch -exact {vish vsim vsimk} $toolname] == -1} {
 		error "Error: unexpected tool name '$toolname'!"
 	}
+	if {[batch_mode]} {
+		onerror {quit -code 1}
+	}
 	return
 }
 
@@ -288,6 +291,29 @@ proc questa_vlog {args} {
 	set uvm_inc "$::env(MODEL_TECH)/../verilog_src/uvm-1.2/src"
 	vlog -sv -timescale 1ns/1ps -L mtiUvm +incdir+$uvm_inc {*}$args
 	return
+}
+
+# =============================================================================
+# Read UVM Test List File
+# =============================================================================
+#
+# Read a plain-text tests.lst file (one test name per line, ignoring blank
+# lines and # comments) and return a Tcl list of test names.
+proc questa_read_tests {filename} {
+	if {![file exists $filename]} {
+		error "Error: Test list file '$filename' not found!"
+	}
+	set tests {}
+	set fd [open $filename r]
+	foreach line [split [read $fd] "\n"] {
+		set trimmed [string trim $line]
+		if {[string length $trimmed] == 0 || [string index $trimmed 0] eq "#"} {
+			continue
+		}
+		lappend tests $trimmed
+	}
+	close $fd
+	return $tests
 }
 
 # =============================================================================

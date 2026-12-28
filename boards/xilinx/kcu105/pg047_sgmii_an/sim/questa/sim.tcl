@@ -2,14 +2,7 @@ set REPO [file normalize [exec git rev-parse --show-toplevel]]
 source "$REPO/scripts/questa/questa.tcl"
 questasim_tool_check
 
-set TESTS [list \
-	pg047_1000m_test \
-	pg047_100m_test \
-	pg047_10m_test \
-	pg047_err_inject_test \
-	pg047_frame_stress_test \
-	pg047_reconfig_speed_test \
-]
+set TESTS [questa_read_tests "../tests.lst"]
 
 if {![info exists VERBOSITY]} { set VERBOSITY "UVM_MEDIUM" }
 

@@ -41,20 +41,19 @@ generate_target all [get_ips $ip_name]
 if {$need_close_project} {
     export_ip_user_files -of_objects [get_ips $ip_name] -sync -force
 
-    # Export simulator compile filelists for QuestaSim and XSIM
-    export_simulation -of_objects [get_ips $ip_name] \
-        -directory $export_dir \
-        -simulator questa \
-        -export_source_files \
-        -force
+    # Write simulation files CSV for QuestaSim
+    set repo_root [file normalize [exec git rev-parse --show-toplevel]]
+    source [file join $repo_root "scripts/vivado/vivado.tcl"]
+    write_sim_files_csv [file join $build_dir "sim_files.csv"]
 
+    # Export simulation scripts for XSIM
     export_simulation -of_objects [get_ips $ip_name] \
         -directory $export_dir \
         -simulator xsim \
         -use_ip_compiled_libs \
         -force
 
-    puts "INFO: Generated $ip_name and exported simulation scripts to $export_dir"
+    puts "INFO: Generated $ip_name, sim_files.csv, and exported simulation scripts to $export_dir"
     close_project
 } else {
     puts "INFO: Added $ip_name to active project [current_project]"

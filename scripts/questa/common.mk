@@ -1,10 +1,13 @@
 # ----------------------------------------------------------------------------
 # scripts/questa/common.mk
 # Shared QuestaSim rules included by core/VIP/board sim/questa/Makefiles.
-# Expects REPO, TEST, and TESTS to be defined by the including Makefile.
-# Optional overrides: EXTRA_TCL, VLOG_ARGS, VSIM_EXTRA_ARGS, GLBL_TOP, LOG_SUFFIX, REGRESS_TARGETS, EXTRA_CLEAN
+# Expects REPO to be defined by the including Makefile, and ../tests.lst to
+# list the UVM tests (one per line).
+# Optional overrides: SIM_TCL, EXTRA_TCL, VLOG_ARGS, VSIM_EXTRA_ARGS, GLBL_TOP, LOG_SUFFIX, REGRESS_TARGETS, EXTRA_CLEAN
 # ----------------------------------------------------------------------------
 
+TESTS           ?= $(shell grep -vE '^[[:space:]]*(#|$$)' ../tests.lst)
+TEST            ?= $(firstword $(TESTS))
 VERBOSITY       ?= UVM_MEDIUM
 SIM_TCL         ?= sim.tcl
 EXTRA_TCL       ?=
