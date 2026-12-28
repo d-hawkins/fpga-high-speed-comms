@@ -3,7 +3,7 @@
 #
 # 12/24/2026 D. W. Hawkins (David.W.Hawkins@jpl.nasa.gov)
 #
-# AMD/Xilinx Vivado GUI project build script.
+# AMD/Xilinx Vivado GUI/batch project build script.
 #
 # -----------------------------------------------------------------------------
 
@@ -14,30 +14,18 @@ package require yaml
 # Vivado utilities script
 # -----------------------------------------------------------------------------
 #
-# Repository base directory
 set repo [file normalize [exec git rev-parse --show-toplevel]]
-
-# Vivado utilities
 source $repo/scripts/vivado/vivado.tcl
 
 # -----------------------------------------------------------------------------
 # Board and Design Names
 # -----------------------------------------------------------------------------
 #
-# Board/FPGA name
-set board kcu105
-
-# Design name
+set board  kcu105
 set design pg047_sgmii_demo
+set part   xcku040-ffva1156-2-e
 
-# Part number
-set part xcku040-ffva1156-2-e
-
-# -----------------------------------------------------------------------------
-# Change to the build directory
-# -----------------------------------------------------------------------------
-#
-# This allows the script to be source from anywhere
+# Change to the build directory so the script can be sourced from anywhere
 cd $repo/boards/xilinx/kcu105/${design}/vivado
 
 # =============================================================================
@@ -54,8 +42,13 @@ set variants [list \
 	] \
 ]
 
+set skip_synth 0
+if {[info exists ::env(SKIP_SYNTH)] && $::env(SKIP_SYNTH)} {
+	set skip_synth 1
+}
+
 # =============================================================================
-# Synthesis loop
+# Synthesis / Export loop
 # =============================================================================
 #
 # Start time for all
@@ -65,7 +58,7 @@ set t_start_all [clock clicks -milliseconds]
 dict for {id variant} $variants {
 
 	puts "[string repeat = 80]"
-	puts "Starting synthesis for variant = $id"
+	puts "Starting build for variant = $id (skip_synth = $skip_synth)"
 	puts "[string repeat - 80]"
 
 	# Time each loop
@@ -82,6 +75,7 @@ dict for {id variant} $variants {
 	dict set params BUILD        $build
 	dict set params PART         $part
 	dict set params VARIANT      $variant
+	dict set params EXPORT_SIM   1
 
 	# Build directory exists action
 	# * Delete the build directory if it exists
@@ -127,7 +121,7 @@ dict for {id variant} $variants {
 		system_bd.tcl \
 	]
 
-	# Create the Vivado project
+	# Create the Vivado project & export simulation files
 	vivado_create_project $params
 
 	# Update the variant dictionary with any useful info
@@ -140,11 +134,11 @@ dict for {id variant} $variants {
 	puts $fd [::yaml::dict2yaml $variant 2 80]
 	close $fd
 
-	# Debug
-	# * Uncomment the following to skip synthesis
-	#   (useful for simulation-only development and debugging)
-	#	close_project
-	#	continue
+	if {$skip_synth} {
+		puts "SKIP_SYNTH=1: Skipping synthesis/implementation for variant = $id"
+		close_project
+		continue
+	}
 
 	# -------------------------------------------------------------------------
 	# Generate the bitstream
@@ -196,8 +190,6 @@ set filename [file normalize $::env(APPDATA)]/Xilinx/Vivado/vivado.log
 if {[file exists $filename]} {
 	# Overwrite any existing file
 	file copy -force $filename build
-} else {
-	puts "Warning: vivado.log was not found!"
 }
 
 puts "---------------------------------"

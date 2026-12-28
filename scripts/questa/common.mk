@@ -1,12 +1,12 @@
 # ----------------------------------------------------------------------------
 # scripts/questa/common.mk
-# Shared QuestaSim rules included by core/VIP sim/questa/Makefiles.
+# Shared QuestaSim rules included by core/VIP/board sim/questa/Makefiles.
 # Expects REPO, TEST, and TESTS to be defined by the including Makefile.
 # Optional overrides: EXTRA_TCL, VLOG_ARGS, VSIM_EXTRA_ARGS, GLBL_TOP, LOG_SUFFIX, REGRESS_TARGETS, EXTRA_CLEAN
 # ----------------------------------------------------------------------------
 
 VERBOSITY       ?= UVM_MEDIUM
-RUN_TCL         ?= $(REPO)/scripts/questa/run_common.tcl
+SIM_TCL         ?= sim.tcl
 EXTRA_TCL       ?=
 VLOG_ARGS       ?=
 VSIM_EXTRA_ARGS ?=
@@ -36,7 +36,7 @@ endef
 
 $(BUILD_STAMP):
 	@t0=$$(date +%s); \
-	$(call RUN_VSIM_WITH_RETRY,compile_questa.log,set COMPILE_ONLY 1; set GLBL_TOP "$(GLBL_TOP)"; set VLOG_ARGS {$(VLOG_ARGS)}; $(EXTRA_TCL) source $(RUN_TCL)) && \
+	$(call RUN_VSIM_WITH_RETRY,compile_questa.log,set COMPILE_ONLY 1; set GLBL_TOP "$(GLBL_TOP)"; set VLOG_ARGS {$(VLOG_ARGS)}; $(EXTRA_TCL) source $(SIM_TCL)) && \
 	touch $(BUILD_STAMP) && \
 	t1=$$(date +%s) && \
 	echo "=== QuestaSim build/compile time: $$((t1 - t0))s ==="
@@ -44,10 +44,10 @@ $(BUILD_STAMP):
 build: $(BUILD_STAMP)
 
 gui: $(BUILD_STAMP)
-	vsim -do "set TEST_NAME $(TEST); set VERBOSITY $(VERBOSITY); set GLBL_TOP \"$(GLBL_TOP)\"; set VSIM_EXTRA_ARGS {$(VSIM_EXTRA_ARGS)}; $(EXTRA_TCL) source $(RUN_TCL)"
+	vsim -do "set TEST_NAME $(TEST); set VERBOSITY $(VERBOSITY); set GLBL_TOP \"$(GLBL_TOP)\"; set VSIM_EXTRA_ARGS {$(VSIM_EXTRA_ARGS)}; $(EXTRA_TCL) source $(SIM_TCL)"
 
 sim: $(BUILD_STAMP)
-	@$(call RUN_VSIM_WITH_RETRY,$(TEST)$(LOG_SUFFIX).log,set TEST_NAME $(TEST); set VERBOSITY $(VERBOSITY); set GLBL_TOP "$(GLBL_TOP)"; set VSIM_EXTRA_ARGS {$(VSIM_EXTRA_ARGS)}; $(EXTRA_TCL) source $(RUN_TCL))
+	@$(call RUN_VSIM_WITH_RETRY,$(TEST)$(LOG_SUFFIX).log,set TEST_NAME $(TEST); set VERBOSITY $(VERBOSITY); set GLBL_TOP "$(GLBL_TOP)"; set VSIM_EXTRA_ARGS {$(VSIM_EXTRA_ARGS)}; $(EXTRA_TCL) source $(SIM_TCL))
 
 regress:
 	@t_start=$$(date +%s); \
@@ -58,12 +58,12 @@ regress:
 	exit $$rc
 
 regress_default: $(BUILD_STAMP)
-	@rm -f *.log
+	@for t in $(TESTS); do rm -f $$t$(LOG_SUFFIX).log $$t.log; done
 	@status=0; \
 	for t in $(TESTS); do \
 		t0=$$(date +%s); \
 		echo "=== Running $$t ==="; \
-		$(call RUN_VSIM_WITH_RETRY,$$t.log,set TEST_NAME $$t; set VERBOSITY $(VERBOSITY); set GLBL_TOP "$(GLBL_TOP)"; set VSIM_EXTRA_ARGS {$(VSIM_EXTRA_ARGS)}; $(EXTRA_TCL) source $(RUN_TCL)); \
+		$(call RUN_VSIM_WITH_RETRY,$$t.log,set TEST_NAME $$t; set VERBOSITY $(VERBOSITY); set GLBL_TOP "$(GLBL_TOP)"; set VSIM_EXTRA_ARGS {$(VSIM_EXTRA_ARGS)}; $(EXTRA_TCL) source $(SIM_TCL)); \
 		t1=$$(date +%s); \
 		grep -E "SCB_SUMMARY|SCB_REPORT|UVM_ERROR :|UVM_FATAL :" $$t.log; \
 		echo "Elapsed: $$((t1 - t0))s"; \
@@ -75,4 +75,4 @@ regress_default: $(BUILD_STAMP)
 	exit $$status
 
 clean:
-	rm -rf work modelsim.ini transcript *.wlf *.log *.jou *.vstf .build_questa.done $(EXTRA_CLEAN)
+	rm -rf work questa_lib modelsim.ini transcript *.wlf *.log *.jou *.vstf .build_questa.done $(EXTRA_CLEAN)

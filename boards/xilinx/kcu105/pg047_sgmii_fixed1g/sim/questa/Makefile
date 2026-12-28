@@ -5,30 +5,21 @@ TESTS = pg047_1000m_test \
         pg047_err_inject_test \
         pg047_frame_stress_test
 
-GLBL_TOP        = xil_defaultlib.glbl
-VSIM_EXTRA_ARGS = +nowarnTFMPC -suppress 8683 \
-                  -L xil_defaultlib -L gig_ethernet_pcs_pma_v17_0_0
-IP_DEPS         = ../../ip/build/export_sim/pg047_sgmii_fixed1g_phy/questa/compile.do
-IP_STAMP        := .compile_ip_xilinx.done
-EXTRA_CLEAN     = questa_lib .compile_ip_*.done
+IP_DIR = $(REPO)/boards/xilinx/kcu105/pg047_sgmii_fixed1g/ip
+CSV_IP = $(IP_DIR)/build/sim_files.csv
 
 include $(REPO)/scripts/questa/common.mk
 
-.PHONY: ip ip_clean compile_ip
+.PHONY: ip ip_clean
 
-$(IP_DEPS):
+$(CSV_IP):
 	$(MAKE) ip
 
-$(IP_STAMP): $(IP_DEPS)
-	vsim -c -l compile_ip_xilinx.log -do "source compile_ip_xilinx.tcl; quit -f"
-	@touch $(IP_STAMP)
-
-compile_ip: $(IP_STAMP)
-
-$(BUILD_STAMP): $(IP_STAMP)
+$(BUILD_STAMP): $(CSV_IP)
 
 ip:
 	$(MAKE) -C ../../ip
 
 ip_clean:
 	$(MAKE) -C ../../ip clean
+

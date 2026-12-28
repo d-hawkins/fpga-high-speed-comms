@@ -5,7 +5,11 @@ TEST      ?= kcu105_smoke_test
 TESTS     = kcu105_smoke_test \
             kcu105_rand_frame_test
 
-BD_LIBS = $(shell grep -hoE '\-L [a-zA-Z0-9_]+' bd_build/export_sim/system/xsim/xelab.bat bd_build/export_sim/system/xsim/system.sh 2>/dev/null | sort -u)
+VIVADO_DIR  = $(REPO)/boards/xilinx/kcu105/pg047_sgmii_demo/vivado
+AN1_EXPORT  = $(VIVADO_DIR)/build/an1/export_sim/system/xsim/vlog.prj
+AN0_EXPORT  = $(VIVADO_DIR)/build/an0/export_sim/pg047_sgmii_fixed1g_phy/xsim/vlog.prj
+
+BD_LIBS = $(shell grep -hoE '\-L [a-zA-Z0-9_]+' $(VIVADO_DIR)/build/an1/export_sim/system/xsim/xelab.bat $(VIVADO_DIR)/build/an1/export_sim/system/xsim/system.sh 2>/dev/null | sort -u)
 
 SNAPSHOT        = tb_top_an$(ENABLE_AN)_sim
 XVLOG_ARGS      = -L xilinx_vip -L xil_bd_lib
@@ -15,26 +19,19 @@ XELAB_ARGS      = -generic_top "ENABLE_AN=$(ENABLE_AN)" \
 LOG_SUFFIX      = _an$(ENABLE_AN)
 REGRESS_TARGETS = regress_an regress_fixed1g
 
-AN_IP_PRJ   = $(REPO)/boards/xilinx/kcu105/pg047_sgmii_an/ip/build/export_sim/pg047_sgmii_an_phy/xsim/vlog.prj
-FIX_IP_PRJ  = $(REPO)/boards/xilinx/kcu105/pg047_sgmii_fixed1g/ip/build/export_sim/pg047_sgmii_fixed1g_phy/xsim/vlog.prj
-BD_EXPORT   = bd_build/export_sim/system/xsim/vlog.prj
 IP_STAMP    := .compile_ip_xilinx.done
-EXTRA_CLEAN = bd_build .compile_ip_*.done xsim.ini
+EXTRA_CLEAN = .compile_ip_*.done xsim.ini
 
 include $(REPO)/scripts/xsim/common.mk
 
-.PHONY: ip compile_ip regress_an regress_fixed1g
+.PHONY: export_sim compile_ip regress_an regress_fixed1g
 
-$(AN_IP_PRJ):
-	$(MAKE) -C $(REPO)/boards/xilinx/kcu105/pg047_sgmii_an/ip
+$(AN1_EXPORT) $(AN0_EXPORT):
+	$(MAKE) -C $(VIVADO_DIR) export_sim
 
-$(FIX_IP_PRJ):
-	$(MAKE) -C $(REPO)/boards/xilinx/kcu105/pg047_sgmii_fixed1g/ip
+export_sim: $(AN1_EXPORT) $(AN0_EXPORT)
 
-$(BD_EXPORT): ../../vivado/system_bd.tcl ../export_bd_sim.tcl
-	vivado -mode batch -notrace -source ../export_bd_sim.tcl -log export_bd_sim.log -journal export_bd_sim.jou
-
-$(IP_STAMP): $(AN_IP_PRJ) $(FIX_IP_PRJ) $(BD_EXPORT)
+$(IP_STAMP): $(AN1_EXPORT) $(AN0_EXPORT)
 	bash ./compile_ip_xilinx.sh
 	@touch $(IP_STAMP)
 

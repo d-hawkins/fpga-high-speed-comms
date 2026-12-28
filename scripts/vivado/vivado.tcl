@@ -92,6 +92,7 @@ proc vivado_write_build_readme {params filename} {
 #  IP_REPO_PATHS   List of IP repo paths
 #  IP_CORES        List of IP core instance Tcl scripts
 #  BLOCK_DESIGNS   List of block design Tcl scripts
+#  EXPORT_SIM      Export simulation scripts (1 = export questa & xsim)
 #
 proc vivado_create_project {params} {
 
@@ -108,10 +109,8 @@ proc vivado_create_project {params} {
 
 	# Set project properties
 	# * use 'report_property -all $obj' to see all properties
+	# * the default library is 'xil_defaultlib'
 	set obj [get_projects $board]
-
-	# Change the default library from 'xil_defaultlib'
-	set_property default_lib work $obj
 
 	# Change source management from 'All'
 	set_property source_mgmt_mode None $obj
@@ -236,7 +235,7 @@ proc vivado_create_project {params} {
 	}
 
 	# -------------------------------------------------------------------------
-	# QuestaSim Simulation
+	# Simulation File Reports & Optional Simulation Export
 	# -------------------------------------------------------------------------
 	#
 	# Text report
@@ -244,6 +243,11 @@ proc vivado_create_project {params} {
 
 	# CSV report
 	write_sim_files_csv $build/sim_files.csv
+
+	# Export simulation scripts (QuestaSim & XSIM) when requested
+	if {[dict exists $params EXPORT_SIM] && [dict get $params EXPORT_SIM]} {
+		vivado_export_simulation $params
+	}
 
 	# -------------------------------------------------------------------------
 	# Synthesis
@@ -298,12 +302,39 @@ proc vivado_create_project {params} {
 }
 
 # =============================================================================
-# Simulation Files
+# Simulation Files & Export
 # =============================================================================
 #
-# These procedures can be run in Vivado to write out a list of simulation
-# files that is subsequently read by Questasim.
+# -----------------------------------------------------------------------------
+# Export Simulation Scripts (QuestaSim & XSIM)
+# -----------------------------------------------------------------------------
 #
+proc vivado_export_simulation {params} {
+	set build      [dict get $params BUILD]
+	set export_dir "$build/export_sim"
+
+	# Export XSIM scripts for each standalone catalog IP and Block Design
+	# (QuestaSim compiles directly from sim_files.csv via scripts/questa/questa.tcl)
+	foreach ip [get_ips -quiet] {
+		if {[string match "*/bd/*" [get_property IP_FILE $ip]]} {
+			continue
+		}
+		export_simulation -of_objects $ip \
+			-directory $export_dir \
+			-simulator xsim \
+			-use_ip_compiled_libs \
+			-force
+	}
+	foreach bd [get_files -quiet *.bd] {
+		export_simulation -of_objects $bd \
+			-directory $export_dir \
+			-simulator xsim \
+			-use_ip_compiled_libs \
+			-force
+	}
+	return
+}
+
 # -----------------------------------------------------------------------------
 # Simulation Report File
 # -----------------------------------------------------------------------------
@@ -327,7 +358,6 @@ proc get_sim_files {} {
 
 	# Get the simulation files
 	set filenames [get_files -compile_order sources -used_in simulation]
-	set N [llength $filenames]
 
 	# Create a dictionary of file details
 	# * the dictionary uses a 1-based index key
@@ -346,7 +376,6 @@ proc get_sim_files {} {
 			LIBRARY   [get_property LIBRARY $filename] \
 			FILE_PATH [file dirname $filename] \
 		]
-#		puts "filename = $filename, library = [dict get $row LIBRARY]"
 		# Add the row to the table
 		dict set table $index $row
 		incr index
@@ -357,10 +386,6 @@ proc get_sim_files {} {
 # -----------------------------------------------------------------------------
 # Write a table to CSV file
 # -----------------------------------------------------------------------------
-#
-# * The table is a dictionary with an index key
-# * Each table row is a dictionary containing the same keys
-# * The keys are written as the column headings in the file
 #
 proc write_table_to_csv {table filename} {
 	set fd [open $filename w+]
@@ -383,10 +408,8 @@ proc write_table_to_csv {table filename} {
 # -----------------------------------------------------------------------------
 #
 proc write_sim_files_csv {filename} {
-	# Get the simulation files from Vivado
 	set table [get_sim_files]
-
-	# Write the simulation files to CSV file
 	write_table_to_csv $table $filename
 	return
 }
+

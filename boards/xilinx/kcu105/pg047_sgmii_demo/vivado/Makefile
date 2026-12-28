@@ -1,11 +1,15 @@
 REPO := $(shell git rev-parse --show-toplevel)
 
 .DEFAULT_GOAL := bit
-.PHONY: bit clean check_vivado_closed
+.PHONY: bit export_sim clean check_vivado_closed
 
 bit: check_vivado_closed
 	@mkdir -p build
 	vivado -mode batch -notrace -source build.tcl -log build/vivado_batch.log -journal build/vivado_batch.jou
+
+export_sim: check_vivado_closed
+	@mkdir -p build
+	SKIP_SYNTH=1 vivado -mode batch -notrace -source build.tcl -log build/vivado_export_sim.log -journal build/vivado_export_sim.jou
 
 clean: check_vivado_closed
 	rm -rf build .Xil *.log *.jou *.str dfx_runtime.txt
@@ -26,30 +30,3 @@ check_vivado_closed:
 	elif [ -d build_chk ]; then \
 		mv build_chk build; \
 	fi
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

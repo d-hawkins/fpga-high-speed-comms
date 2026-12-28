@@ -10,19 +10,11 @@ TESTS      = axis_sgmii_smoke_test \
              axis_sgmii_err_inject_test
 
 ifeq ($(VENDOR),xilinx)
-  PG047_DIR       = $(REPO)/boards/xilinx/kcu105
-  IP_TCL          = compile_ip_xilinx.tcl
-  GLBL_TOP        = xil_defaultlib.glbl
-  VSIM_EXTRA_ARGS = -gENABLE_AN=$(ENABLE_AN) +nowarnTFMPC -suppress 8683 \
-                    -L xil_defaultlib -L xil_fixed1g_lib -L gig_ethernet_pcs_pma_v17_0_0
-  IP_DEPS         = $(PG047_DIR)/pg047_sgmii_an/ip/build/export_sim/pg047_sgmii_an_phy/questa/compile.do \
-                    $(PG047_DIR)/pg047_sgmii_fixed1g/ip/build/export_sim/pg047_sgmii_fixed1g_phy/questa/compile.do
+  PG047_DIR = $(REPO)/boards/xilinx/kcu105
+  IP_DEPS   = $(PG047_DIR)/pg047_sgmii_an/ip/build/sim_files.csv \
+              $(PG047_DIR)/pg047_sgmii_fixed1g/ip/build/sim_files.csv
 else ifeq ($(VENDOR),microchip)
-  # Placeholder for future Microchip PolarFire / RTG4 SGMII LVDS IP
-  IP_TCL          = compile_ip_microchip.tcl
-  GLBL_TOP        = none
-  VSIM_EXTRA_ARGS = -gENABLE_AN=$(ENABLE_AN)
-  IP_DEPS         =
+  IP_DEPS   =
 else
   $(error Unsupported VENDOR='$(VENDOR)'. Expected 'xilinx' or 'microchip')
 endif
@@ -30,23 +22,15 @@ endif
 EXTRA_TCL       = set VENDOR $(VENDOR); set ENABLE_AN $(ENABLE_AN);
 LOG_SUFFIX      = _$(VENDOR)_an$(ENABLE_AN)
 REGRESS_TARGETS = regress_an regress_fixed1g
-IP_STAMP        := .compile_ip_$(VENDOR).done
-EXTRA_CLEAN     = .compile_ip_*.done
 
 include $(REPO)/scripts/questa/common.mk
 
-.PHONY: ip ip_clean compile_ip regress_an regress_fixed1g
+.PHONY: ip ip_clean regress_an regress_fixed1g
 
 $(IP_DEPS):
 	$(MAKE) ip VENDOR=$(VENDOR)
 
-$(IP_STAMP): $(IP_DEPS)
-	vsim -c -l compile_ip_$(VENDOR).log -do "source $(IP_TCL); quit -f"
-	@touch $(IP_STAMP)
-
-compile_ip: $(IP_STAMP)
-
-$(BUILD_STAMP): $(IP_STAMP)
+$(BUILD_STAMP): $(IP_DEPS)
 
 ip:
 ifeq ($(VENDOR),xilinx)
@@ -97,3 +81,4 @@ regress_fixed1g: $(BUILD_STAMP)
 		fi; \
 	done; \
 	exit $$status
+
