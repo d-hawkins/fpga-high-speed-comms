@@ -16,71 +16,133 @@ interface axi4_if #(
   localparam int STRB_WIDTH = (DATA_WIDTH / 8) > 0 ? (DATA_WIDTH / 8) : 1;
 
   // Write Address Channel
-  logic [ID_WIDTH-1:0]   awid;
-  logic [ADDR_WIDTH-1:0] awaddr;
-  logic [7:0]            awlen;
-  logic [2:0]            awsize;
-  logic [1:0]            awburst;
-  logic [3:0]            awcache;
-  logic [2:0]            awprot;
-  logic                  awvalid;
-  logic                  awready;
+  wire [ID_WIDTH-1:0]   awid;
+  wire [ADDR_WIDTH-1:0] awaddr;
+  wire [7:0]            awlen;
+  wire [2:0]            awsize;
+  wire [1:0]            awburst;
+  wire [3:0]            awcache;
+  wire [2:0]            awprot;
+  wire                  awvalid;
+  wire                  awready;
 
   // Write Data Channel
-  logic [DATA_WIDTH-1:0] wdata;
-  logic [STRB_WIDTH-1:0] wstrb;
-  logic                  wlast;
-  logic                  wvalid;
-  logic                  wready;
+  wire [DATA_WIDTH-1:0] wdata;
+  wire [STRB_WIDTH-1:0] wstrb;
+  wire                  wlast;
+  wire                  wvalid;
+  wire                  wready;
 
   // Write Response Channel
-  logic [ID_WIDTH-1:0]   bid;
-  logic [1:0]            bresp;
-  logic                  bvalid;
-  logic                  bready;
+  wire [ID_WIDTH-1:0]   bid;
+  wire [1:0]            bresp;
+  wire                  bvalid;
+  wire                  bready;
 
   // Read Address Channel
-  logic [ID_WIDTH-1:0]   arid;
-  logic [ADDR_WIDTH-1:0] araddr;
-  logic [7:0]            arlen;
-  logic [2:0]            arsize;
-  logic [1:0]            arburst;
-  logic [3:0]            arcache;
-  logic [2:0]            arprot;
-  logic                  arvalid;
-  logic                  arready;
+  wire [ID_WIDTH-1:0]   arid;
+  wire [ADDR_WIDTH-1:0] araddr;
+  wire [7:0]            arlen;
+  wire [2:0]            arsize;
+  wire [1:0]            arburst;
+  wire [3:0]            arcache;
+  wire [2:0]            arprot;
+  wire                  arvalid;
+  wire                  arready;
 
   // Read Data Channel
-  logic [ID_WIDTH-1:0]   rid;
-  logic [DATA_WIDTH-1:0] rdata;
-  logic [1:0]            rresp;
-  logic                  rlast;
-  logic                  rvalid;
-  logic                  rready;
+  wire [ID_WIDTH-1:0]   rid;
+  wire [DATA_WIDTH-1:0] rdata;
+  wire [1:0]            rresp;
+  wire                  rlast;
+  wire                  rvalid;
+  wire                  rready;
+
+  // Master-side shadow registers (high-Z when m_drv_en == 0)
+  logic                  m_drv_en  = 1'b0;
+  logic [ID_WIDTH-1:0]   awid_r    = '0;
+  logic [ADDR_WIDTH-1:0] awaddr_r  = '0;
+  logic [7:0]            awlen_r   = '0;
+  logic [2:0]            awsize_r  = '0;
+  logic [1:0]            awburst_r = 2'b01;
+  logic [3:0]            awcache_r = 4'b0011;
+  logic [2:0]            awprot_r  = 3'b000;
+  logic                  awvalid_r = 1'b0;
+  logic [DATA_WIDTH-1:0] wdata_r   = '0;
+  logic [STRB_WIDTH-1:0] wstrb_r   = '0;
+  logic                  wlast_r   = 1'b0;
+  logic                  wvalid_r  = 1'b0;
+  logic                  bready_r  = 1'b0;
+  logic [ID_WIDTH-1:0]   arid_r    = '0;
+  logic [ADDR_WIDTH-1:0] araddr_r  = '0;
+  logic [7:0]            arlen_r   = '0;
+  logic [2:0]            arsize_r  = '0;
+  logic [1:0]            arburst_r = 2'b01;
+  logic [3:0]            arcache_r = 4'b0011;
+  logic [2:0]            arprot_r  = 3'b000;
+  logic                  arvalid_r = 1'b0;
+  logic                  rready_r  = 1'b0;
+
+  // Slave-side shadow registers (high-Z when s_drv_en == 0)
+  logic                  s_drv_en  = 1'b0;
+  logic                  awready_r = 1'b0;
+  logic                  wready_r  = 1'b0;
+  logic [ID_WIDTH-1:0]   bid_r     = '0;
+  logic [1:0]            bresp_r   = 2'b00;
+  logic                  bvalid_r  = 1'b0;
+  logic                  arready_r = 1'b0;
+  logic [ID_WIDTH-1:0]   rid_r     = '0;
+  logic [DATA_WIDTH-1:0] rdata_r   = '0;
+  logic [1:0]            rresp_r   = 2'b00;
+  logic                  rlast_r   = 1'b0;
+  logic                  rvalid_r  = 1'b0;
+
+  assign awid    = m_drv_en ? awid_r    : 'z;
+  assign awaddr  = m_drv_en ? awaddr_r  : 'z;
+  assign awlen   = m_drv_en ? awlen_r   : 'z;
+  assign awsize  = m_drv_en ? awsize_r  : 'z;
+  assign awburst = m_drv_en ? awburst_r : 'z;
+  assign awcache = m_drv_en ? awcache_r : 'z;
+  assign awprot  = m_drv_en ? awprot_r  : 'z;
+  assign awvalid = m_drv_en ? awvalid_r : 1'bz;
+  assign wdata   = m_drv_en ? wdata_r   : 'z;
+  assign wstrb   = m_drv_en ? wstrb_r   : 'z;
+  assign wlast   = m_drv_en ? wlast_r   : 1'bz;
+  assign wvalid  = m_drv_en ? wvalid_r  : 1'bz;
+  assign bready  = m_drv_en ? bready_r  : 1'bz;
+  assign arid    = m_drv_en ? arid_r    : 'z;
+  assign araddr  = m_drv_en ? araddr_r  : 'z;
+  assign arlen   = m_drv_en ? arlen_r   : 'z;
+  assign arsize  = m_drv_en ? arsize_r  : 'z;
+  assign arburst = m_drv_en ? arburst_r : 'z;
+  assign arcache = m_drv_en ? arcache_r : 'z;
+  assign arprot  = m_drv_en ? arprot_r  : 'z;
+  assign arvalid = m_drv_en ? arvalid_r : 1'bz;
+  assign rready  = m_drv_en ? rready_r  : 1'bz;
+
+  assign awready = s_drv_en ? awready_r : 1'bz;
+  assign wready  = s_drv_en ? wready_r  : 1'bz;
+  assign bid     = s_drv_en ? bid_r     : 'z;
+  assign bresp   = s_drv_en ? bresp_r   : 'z;
+  assign bvalid  = s_drv_en ? bvalid_r  : 1'bz;
+  assign arready = s_drv_en ? arready_r : 1'bz;
+  assign rid     = s_drv_en ? rid_r     : 'z;
+  assign rdata   = s_drv_en ? rdata_r   : 'z;
+  assign rresp   = s_drv_en ? rresp_r   : 'z;
+  assign rlast   = s_drv_en ? rlast_r   : 1'bz;
+  assign rvalid  = s_drv_en ? rvalid_r  : 1'bz;
 
   class axi4_concrete_accessor extends axi4_accessor;
-    // Sparse byte-addressable associative memory array (multi-region 64-bit address space)
     bit [7:0] mem[logic [AXI4_MAX_ADDR_W-1:0]];
 
     function new(string name = "axi4_concrete_accessor");
       super.new(name);
     endfunction
 
-    virtual function string get_inst_name();
-      return INST_NAME;
-    endfunction
-
-    virtual function int get_addr_width();
-      return ADDR_WIDTH;
-    endfunction
-
-    virtual function int get_data_width();
-      return DATA_WIDTH;
-    endfunction
-
-    virtual function int get_id_width();
-      return ID_WIDTH;
-    endfunction
+    virtual function string get_inst_name(); return INST_NAME; endfunction
+    virtual function int get_addr_width();   return ADDR_WIDTH; endfunction
+    virtual function int get_data_width();   return DATA_WIDTH; endfunction
+    virtual function int get_id_width();     return ID_WIDTH; endfunction
 
     virtual function void write_mem_byte(logic [AXI4_MAX_ADDR_W-1:0] addr, byte val);
       mem[addr] = val;
@@ -99,13 +161,12 @@ interface axi4_if #(
       mem.delete();
     endfunction
 
-    // Compute beat byte address for AXI4 FIXED, INCR, and WRAP bursts
     function logic [AXI4_MAX_ADDR_W-1:0] calc_beat_addr(
       logic [AXI4_MAX_ADDR_W-1:0] start_addr,
-      int                          beat_idx,
-      logic [7:0]                  burst_len,
-      logic [2:0]                  burst_size,
-      axi4_burst_e                 burst_type
+      int                         beat_idx,
+      logic [7:0]                 burst_len,
+      logic [2:0]                 burst_size,
+      axi4_burst_e                burst_type
     );
       int unsigned num_bytes;
       int unsigned wrap_size;
@@ -117,16 +178,14 @@ interface axi4_if #(
       aligned_addr = (start_addr / num_bytes) * num_bytes;
 
       case (burst_type)
-        AXI4_BURST_FIXED: begin
-          return start_addr;
-        end
+        AXI4_BURST_FIXED: return start_addr;
         AXI4_BURST_WRAP: begin
           wrap_size = num_bytes * (int'(burst_len) + 1);
           wrap_base = (aligned_addr / wrap_size) * wrap_size;
           offset    = ((aligned_addr - wrap_base) + (beat_idx * num_bytes)) % wrap_size;
           return wrap_base + offset;
         end
-        default: begin // AXI4_BURST_INCR
+        default: begin
           if (beat_idx == 0) return start_addr;
           return aligned_addr + (beat_idx * num_bytes);
         end
@@ -134,49 +193,51 @@ interface axi4_if #(
     endfunction
 
     virtual task reset_master();
-      awid    <= '0;
-      awaddr  <= '0;
-      awlen   <= '0;
-      awsize  <= '0;
-      awburst <= AXI4_BURST_INCR;
-      awcache <= 4'b0011;
-      awprot  <= 3'b000;
-      awvalid <= 1'b0;
-      wdata   <= '0;
-      wstrb   <= '0;
-      wlast   <= 1'b0;
-      wvalid  <= 1'b0;
-      bready  <= 1'b0;
-      arid    <= '0;
-      araddr  <= '0;
-      arlen   <= '0;
-      arsize  <= '0;
-      arburst <= AXI4_BURST_INCR;
-      arcache <= 4'b0011;
-      arprot  <= 3'b000;
-      arvalid <= 1'b0;
-      rready  <= 1'b0;
+      m_drv_en  <= 1'b1;
+      awid_r    <= '0;
+      awaddr_r  <= '0;
+      awlen_r   <= '0;
+      awsize_r  <= '0;
+      awburst_r <= AXI4_BURST_INCR;
+      awcache_r <= 4'b0011;
+      awprot_r  <= 3'b000;
+      awvalid_r <= 1'b0;
+      wdata_r   <= '0;
+      wstrb_r   <= '0;
+      wlast_r   <= 1'b0;
+      wvalid_r  <= 1'b0;
+      bready_r  <= 1'b0;
+      arid_r    <= '0;
+      araddr_r  <= '0;
+      arlen_r   <= '0;
+      arsize_r  <= '0;
+      arburst_r <= AXI4_BURST_INCR;
+      arcache_r <= 4'b0011;
+      arprot_r  <= 3'b000;
+      arvalid_r <= 1'b0;
+      rready_r  <= 1'b0;
       wait (aresetn === 1'b1);
     endtask
 
     virtual task reset_slave();
-      awready <= 1'b0;
-      wready  <= 1'b0;
-      bid     <= '0;
-      bresp   <= AXI4_RESP_OKAY;
-      bvalid  <= 1'b0;
-      arready <= 1'b0;
-      rid     <= '0;
-      rdata   <= '0;
-      rresp   <= AXI4_RESP_OKAY;
-      rlast   <= 1'b0;
-      rvalid  <= 1'b0;
+      s_drv_en  <= 1'b1;
+      awready_r <= 1'b0;
+      wready_r  <= 1'b0;
+      bid_r     <= '0;
+      bresp_r   <= AXI4_RESP_OKAY;
+      bvalid_r  <= 1'b0;
+      arready_r <= 1'b0;
+      rid_r     <= '0;
+      rdata_r   <= '0;
+      rresp_r   <= AXI4_RESP_OKAY;
+      rlast_r   <= 1'b0;
+      rvalid_r  <= 1'b0;
       wait (aresetn === 1'b1);
     endtask
 
-    // Master-mode burst transaction driver
     virtual task drive_txn(axi4_seq_item tr);
       int num_beats;
+      m_drv_en  <= 1'b1;
       num_beats = int'(tr.len) + 1;
 
       if (tr.op == AXI4_WRITE) begin
@@ -185,74 +246,73 @@ interface axi4_if #(
           begin
             repeat (tr.addr_delay) @(posedge aclk);
             @(posedge aclk);
-            awid    <= tr.id[ID_WIDTH-1:0];
-            awaddr  <= tr.addr[ADDR_WIDTH-1:0];
-            awlen   <= tr.len;
-            awsize  <= tr.size;
-            awburst <= tr.burst;
-            awcache <= tr.cache;
-            awprot  <= tr.prot;
-            awvalid <= 1'b1;
+            awid_r    <= tr.id[ID_WIDTH-1:0];
+            awaddr_r  <= tr.addr[ADDR_WIDTH-1:0];
+            awlen_r   <= tr.len;
+            awsize_r  <= tr.size;
+            awburst_r <= tr.burst;
+            awcache_r <= tr.cache;
+            awprot_r  <= tr.prot;
+            awvalid_r <= 1'b1;
             do @(posedge aclk); while (!(aresetn && awvalid && awready));
-            awvalid <= 1'b0;
+            awvalid_r <= 1'b0;
           end
           begin
             @(posedge aclk);
             for (int i = 0; i < num_beats; i++) begin
               if (tr.beat_delay > 0) begin
-                wvalid <= 1'b0;
-                wlast  <= 1'b0;
+                wvalid_r <= 1'b0;
+                wlast_r  <= 1'b0;
                 repeat (tr.beat_delay) @(posedge aclk);
               end
-              wdata  <= (i < tr.data.size())  ? tr.data[i][DATA_WIDTH-1:0]  : '0;
-              wstrb  <= (i < tr.wstrb.size()) ? tr.wstrb[i][STRB_WIDTH-1:0] : '1;
-              wlast  <= (i == num_beats - 1);
-              wvalid <= 1'b1;
+              wdata_r  <= (i < tr.data.size())  ? tr.data[i][DATA_WIDTH-1:0]  : '0;
+              wstrb_r  <= (i < tr.wstrb.size()) ? tr.wstrb[i][STRB_WIDTH-1:0] : '1;
+              wlast_r  <= (i == num_beats - 1);
+              wvalid_r <= 1'b1;
               do @(posedge aclk); while (!(aresetn && wvalid && wready));
             end
-            wvalid <= 1'b0;
-            wlast  <= 1'b0;
+            wvalid_r <= 1'b0;
+            wlast_r  <= 1'b0;
           end
         join
 
         repeat (tr.resp_delay) @(posedge aclk);
         @(posedge aclk);
-        bready <= 1'b1;
+        bready_r <= 1'b1;
         do @(posedge aclk); while (!(aresetn && bvalid && bready));
         tr.bresp = axi4_resp_e'(bresp);
-        bready <= 1'b0;
+        bready_r <= 1'b0;
       end else begin
         tr.allocate_beats(num_beats);
         repeat (tr.addr_delay) @(posedge aclk);
         @(posedge aclk);
-        arid    <= tr.id[ID_WIDTH-1:0];
-        araddr  <= tr.addr[ADDR_WIDTH-1:0];
-        arlen   <= tr.len;
-        arsize  <= tr.size;
-        arburst <= tr.burst;
-        arcache <= tr.cache;
-        arprot  <= tr.prot;
-        arvalid <= 1'b1;
+        arid_r    <= tr.id[ID_WIDTH-1:0];
+        araddr_r  <= tr.addr[ADDR_WIDTH-1:0];
+        arlen_r   <= tr.len;
+        arsize_r  <= tr.size;
+        arburst_r <= tr.burst;
+        arcache_r <= tr.cache;
+        arprot_r  <= tr.prot;
+        arvalid_r <= 1'b1;
         do @(posedge aclk); while (!(aresetn && arvalid && arready));
-        arvalid <= 1'b0;
+        arvalid_r <= 1'b0;
 
         @(posedge aclk);
         for (int i = 0; i < num_beats; i++) begin
           if (tr.resp_delay > 0) begin
-            rready <= 1'b0;
+            rready_r <= 1'b0;
             repeat (tr.resp_delay) @(posedge aclk);
           end
-          rready <= 1'b1;
+          rready_r <= 1'b1;
           do @(posedge aclk); while (!(aresetn && rvalid && rready));
           tr.data[i]  = '0;
           tr.data[i][DATA_WIDTH-1:0] = rdata;
           tr.rresp[i] = axi4_resp_e'(rresp);
         end
-        rready <= 1'b0;
+        rready_r <= 1'b0;
       end
     endtask
 
-    // Reactive Slave responder with associative sparse memory & configurable error injection
     virtual task run_slave(
       bit                         err_en    = 1'b0,
       logic [AXI4_MAX_ADDR_W-1:0] err_base  = '0,
@@ -260,8 +320,8 @@ interface axi4_if #(
       axi4_resp_e                 err_resp  = AXI4_RESP_SLVERR,
       int unsigned                resp_lat  = 1
     );
+      s_drv_en <= 1'b1;
       fork
-        // Write channel handler (AW -> W -> B)
         forever begin
           logic [ID_WIDTH-1:0]        cur_id;
           logic [AXI4_MAX_ADDR_W-1:0] cur_addr;
@@ -273,13 +333,13 @@ interface axi4_if #(
 
           @(posedge aclk);
           if (!aresetn) begin
-            awready <= 1'b0;
-            wready  <= 1'b0;
-            bvalid  <= 1'b0;
+            awready_r <= 1'b0;
+            wready_r  <= 1'b0;
+            bvalid_r  <= 1'b0;
             continue;
           end
 
-          awready <= 1'b1;
+          awready_r <= 1'b1;
           @(posedge aclk);
           while (!(aresetn && awvalid && awready)) @(posedge aclk);
           cur_id    = awid;
@@ -288,12 +348,12 @@ interface axi4_if #(
           cur_len   = awlen;
           cur_size  = awsize;
           cur_burst = axi4_burst_e'(awburst);
-          awready  <= 1'b0;
+          awready_r <= 1'b0;
 
           beats  = int'(cur_len) + 1;
           is_err = err_en && (((cur_addr ^ err_base) & err_mask) == '0);
 
-          wready <= 1'b1;
+          wready_r <= 1'b1;
           for (int i = 0; i < beats; i++) begin
             logic [AXI4_MAX_ADDR_W-1:0] beat_addr;
             int unsigned lane_off;
@@ -310,17 +370,16 @@ interface axi4_if #(
               end
             end
           end
-          wready <= 1'b0;
+          wready_r <= 1'b0;
 
           repeat (resp_lat) @(posedge aclk);
-          bid    <= cur_id;
-          bresp  <= is_err ? err_resp : AXI4_RESP_OKAY;
-          bvalid <= 1'b1;
+          bid_r    <= cur_id;
+          bresp_r  <= is_err ? err_resp : AXI4_RESP_OKAY;
+          bvalid_r <= 1'b1;
           do @(posedge aclk); while (!(aresetn && bvalid && bready));
-          bvalid <= 1'b0;
+          bvalid_r <= 1'b0;
         end
 
-        // Read channel handler (AR -> R)
         forever begin
           logic [ID_WIDTH-1:0]        cur_id;
           logic [AXI4_MAX_ADDR_W-1:0] cur_addr;
@@ -332,13 +391,13 @@ interface axi4_if #(
 
           @(posedge aclk);
           if (!aresetn) begin
-            arready <= 1'b0;
-            rvalid  <= 1'b0;
-            rlast   <= 1'b0;
+            arready_r <= 1'b0;
+            rvalid_r  <= 1'b0;
+            rlast_r   <= 1'b0;
             continue;
           end
 
-          arready <= 1'b1;
+          arready_r <= 1'b1;
           @(posedge aclk);
           while (!(aresetn && arvalid && arready)) @(posedge aclk);
           cur_id    = arid;
@@ -347,7 +406,7 @@ interface axi4_if #(
           cur_len   = arlen;
           cur_size  = arsize;
           cur_burst = axi4_burst_e'(arburst);
-          arready  <= 1'b0;
+          arready_r <= 1'b0;
 
           beats  = int'(cur_len) + 1;
           is_err = err_en && (((cur_addr ^ err_base) & err_mask) == '0);
@@ -368,21 +427,20 @@ interface axi4_if #(
               end
             end
 
-            rid    <= cur_id;
-            rdata  <= rd_word;
-            rresp  <= is_err ? err_resp : AXI4_RESP_OKAY;
-            rlast  <= (i == beats - 1);
-            rvalid <= 1'b1;
+            rid_r    <= cur_id;
+            rdata_r  <= rd_word;
+            rresp_r  <= is_err ? err_resp : AXI4_RESP_OKAY;
+            rlast_r  <= (i == beats - 1);
+            rvalid_r <= 1'b1;
             do @(posedge aclk); while (!(aresetn && rvalid && rready));
           end
-          rvalid <= 1'b0;
-          rlast  <= 1'b0;
+          rvalid_r <= 1'b0;
+          rlast_r  <= 1'b0;
         end
       join_none
       wait (1'b0);
     endtask
 
-    // Passive bus monitor
     virtual task monitor_txn(output axi4_seq_item tr);
       axi4_seq_item wr_item;
       axi4_seq_item rd_item;
@@ -477,3 +535,4 @@ interface axi4_if #(
 endinterface
 
 `endif
+
