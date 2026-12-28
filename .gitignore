@@ -26,6 +26,7 @@ vsim.wlf
 
 # Vivado XSIM Artifacts
 **/sim/xsim/xsim.dir/
+xsim.ini
 *.pb
 *.wdb
 xsim_args.f
