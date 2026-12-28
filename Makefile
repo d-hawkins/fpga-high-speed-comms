@@ -20,7 +20,8 @@ DESIGN_DIRS = \
 	cores/ethernet_1g/axil_mdio_master \
 	cores/ethernet_1g/axis_gmii_bridge \
 	cores/ethernet_1g/axis_sgmii_bridge \
-	cores/ethernet_1g/axis_tunnel_framer
+	cores/ethernet_1g/axis_tunnel_framer \
+	cores/ethernet_1g/axis_axi4_bridge
 
 ALL_SIM_DIRS = $(VIP_DIRS) $(DESIGN_DIRS)
 

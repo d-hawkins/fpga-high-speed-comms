@@ -1,0 +1,11 @@
+../../../../../vips/axis_vip/agent/axis_pkg.sv
+../../../../../vips/axis_vip/agent/axis_if.sv
+../../../../../vips/axi4_vip/agent/axi4_pkg.sv
+../../../../../vips/axi4_vip/agent/axi4_if.sv
+../../../axis_tunnel_framer/rtl/axis_tunnel_pkg.sv
+../../../axis_tunnel_framer/rtl/axis_tunnel_framer.sv
+../../rtl/axis_axi4_master.sv
+../../rtl/axis_axi4_slave.sv
+../../rtl/axis_axi4_bridge.sv
+../../tb/axi4_bridge_tb_pkg.sv
+../../tb/tb_top.sv

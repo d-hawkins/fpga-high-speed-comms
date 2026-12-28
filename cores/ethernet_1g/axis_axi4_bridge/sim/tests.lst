@@ -1,0 +1,4 @@
+# UVM regression tests
+axi4_bridge_dft_test
+axi4_bridge_master_test
+axi4_bridge_slave_test
