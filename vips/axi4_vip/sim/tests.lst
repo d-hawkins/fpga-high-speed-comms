@@ -1,0 +1,4 @@
+# UVM regression tests
+axi4_single_rw_test
+axi4_burst_sweep_test
+axi4_rand_burst_test

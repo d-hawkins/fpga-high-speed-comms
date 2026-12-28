@@ -4,6 +4,7 @@
 
 VIP_DIRS = \
 	vips/axil_vip \
+	vips/axi4_vip \
 	vips/axis_vip \
 	vips/mdio_vip \
 	vips/gmii_vip \
