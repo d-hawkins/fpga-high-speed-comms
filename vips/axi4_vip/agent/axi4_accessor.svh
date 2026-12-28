@@ -13,15 +13,15 @@ class axi4_accessor extends uvm_object;
   endfunction
 
   virtual function int get_addr_width();
-    return 32;
+    return AXI4_MAX_ADDR_W;
   endfunction
 
   virtual function int get_data_width();
-    return 64;
+    return AXI4_MAX_DATA_W;
   endfunction
 
   virtual function int get_id_width();
-    return 4;
+    return AXI4_MAX_ID_W;
   endfunction
 
   virtual task reset_master();
