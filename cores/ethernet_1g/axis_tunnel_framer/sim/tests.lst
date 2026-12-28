@@ -1,0 +1,4 @@
+# UVM regression tests
+tunnel_framer_status_test
+tunnel_framer_master_test
+tunnel_framer_slave_test

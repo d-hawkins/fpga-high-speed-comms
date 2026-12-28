@@ -19,7 +19,8 @@ DESIGN_DIRS = \
 	$(BOARD_IP_DIRS) \
 	cores/ethernet_1g/axil_mdio_master \
 	cores/ethernet_1g/axis_gmii_bridge \
-	cores/ethernet_1g/axis_sgmii_bridge
+	cores/ethernet_1g/axis_sgmii_bridge \
+	cores/ethernet_1g/axis_tunnel_framer
 
 ALL_SIM_DIRS = $(VIP_DIRS) $(DESIGN_DIRS)
 
