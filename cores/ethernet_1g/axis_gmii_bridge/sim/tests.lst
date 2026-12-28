@@ -1,0 +1,6 @@
+# UVM regression tests
+axis_gmii_smoke_test
+axis_gmii_size_sweep_test
+axis_gmii_backpressure_test
+axis_gmii_flow_ctrl_test
+axis_gmii_err_inject_test

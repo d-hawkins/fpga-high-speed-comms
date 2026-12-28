@@ -1,0 +1,4 @@
+# UVM regression tests
+axil_single_rw_test
+axil_wstrb_test
+axil_rand_rw_test

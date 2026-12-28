@@ -1,0 +1,4 @@
+# UVM regression tests
+gmii_single_frame_test
+gmii_rand_frame_test
+gmii_100m_rand_test

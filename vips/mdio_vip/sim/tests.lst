@@ -1,0 +1,6 @@
+# UVM regression tests
+mdio_c22_single_test
+mdio_c45_single_test
+mdio_c22_rand_test
+mdio_c45_rand_test
+

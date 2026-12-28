@@ -1,0 +1,7 @@
+# UVM regression tests
+pg047_1000m_test
+pg047_100m_test
+pg047_10m_test
+pg047_err_inject_test
+pg047_frame_stress_test
+pg047_reconfig_speed_test
