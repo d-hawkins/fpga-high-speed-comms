@@ -109,6 +109,7 @@ set async_outputs [list \
 	eth_phy_mdio       \
 	eth_phy_sgmii_tx_p \
 	eth_phy_sgmii_tx_n \
+	ddr4_reset_n       \
 ]
 apply_false_paths_outputs $async_outputs
 
