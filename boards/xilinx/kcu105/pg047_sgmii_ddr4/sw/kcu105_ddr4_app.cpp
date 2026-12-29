@@ -288,12 +288,21 @@ static std::vector<uint8_t> build_tunnel_eth_frame(
 }
 
 struct TunnelResponse {
-    uint8_t              opcode = 0;
-    uint8_t              tag    = 0;
-    uint8_t              status = 0xFF;
+    uint8_t              opcode   = 0;
+    uint8_t              tag      = 0;
+    uint8_t              status   = 0xFF;
     uint16_t             byte_len = 0;
-    uint64_t             addr   = 0;
+    uint64_t             addr     = 0;
     std::vector<uint8_t> payload;
+};
+
+struct InflightSlot {
+    bool                                  active   = false;
+    uint8_t                               opcode   = 0;
+    uint64_t                              offset   = 0;
+    uint64_t                              addr     = 0;
+    uint16_t                              len      = 0;
+    std::chrono::steady_clock::time_point sent_at;
 };
 
 struct TunnelSession {
@@ -308,10 +317,20 @@ struct TunnelSession {
 
     std::mutex                                  mtx;
     std::unordered_map<uint8_t, TunnelResponse> rx_map;
-    std::thread                                 rx_thread;
 
-    uint8_t next_seq = 0;
-    uint8_t next_tag = 1;
+    // Active bulk transfer state (direct placement into rd_buf on READ_RESP)
+    bool                 bulk_mode     = false;
+    uint8_t*             bulk_rd_dst   = nullptr;
+    size_t               bulk_rd_total = 0;
+    InflightSlot         slots[256];
+    size_t               inflight_cnt  = 0;
+    uint64_t             bulk_done_bytes = 0;
+    bool                 bulk_err      = false;
+    std::string          bulk_err_msg;
+
+    std::thread          rx_thread;
+    uint8_t              next_seq = 0;
+    uint8_t              next_tag = 1;
 
     TunnelSession(PacketApi& a, void* rx, void* tx) : api(a), rx_adapter(rx), tx_adapter(tx) {
         rx_thread = std::thread([this]() { rx_loop(); });
@@ -364,11 +383,39 @@ struct TunnelSession {
                 uint16_t plen = (static_cast<uint16_t>(pkt[16]) << 8) | pkt[17];
                 if (plen < BUS_TUNNEL_HDR || caplen < ETH_TUNNEL_HDR + plen) continue;
 
+                uint8_t  rsp_op     = pkt[18];
+                uint8_t  rsp_tag    = pkt[19];
+                uint8_t  rsp_status = pkt[21];
+                uint16_t rsp_len    = static_cast<uint16_t>(pkt[22]) | (static_cast<uint16_t>(pkt[23]) << 8);
+
+                std::lock_guard<std::mutex> lk(mtx);
+                if (bulk_mode && slots[rsp_tag].active) {
+                    InflightSlot& sl = slots[rsp_tag];
+                    uint8_t exp_op = (sl.opcode == TUNNEL_OP_WRITE_REQ) ? TUNNEL_OP_WRITE_RESP : TUNNEL_OP_READ_RESP;
+                    if (rsp_op != exp_op || rsp_status != TUNNEL_STS_OK) {
+                        bulk_err = true;
+                        bulk_err_msg = "Tunnel error @ 0x" + std::to_string(sl.addr) +
+                                       " opcode=" + std::to_string(rsp_op) +
+                                       " status=" + std::to_string(rsp_status);
+                    } else if (sl.opcode == TUNNEL_OP_READ_REQ) {
+                        if (rsp_len != sl.len || ETH_TUNNEL_HDR + BUS_TUNNEL_HDR + sl.len > caplen) {
+                            bulk_err = true;
+                            bulk_err_msg = "Read length mismatch @ offset " + std::to_string(sl.offset);
+                        } else if (bulk_rd_dst != nullptr && sl.offset + sl.len <= bulk_rd_total) {
+                            std::memcpy(bulk_rd_dst + sl.offset, pkt + ETH_TUNNEL_HDR + BUS_TUNNEL_HDR, sl.len);
+                        }
+                    }
+                    bulk_done_bytes += sl.len;
+                    sl.active = false;
+                    if (inflight_cnt > 0) --inflight_cnt;
+                    continue;
+                }
+
                 TunnelResponse rsp;
-                rsp.opcode   = pkt[18];
-                rsp.tag      = pkt[19];
-                rsp.status   = pkt[21];
-                rsp.byte_len = static_cast<uint16_t>(pkt[22]) | (static_cast<uint16_t>(pkt[23]) << 8);
+                rsp.opcode   = rsp_op;
+                rsp.tag      = rsp_tag;
+                rsp.status   = rsp_status;
+                rsp.byte_len = rsp_len;
                 rsp.addr     = 0;
                 for (int i = 0; i < 8; ++i) {
                     rsp.addr |= (static_cast<uint64_t>(pkt[26 + i]) << (i * 8));
@@ -382,8 +429,6 @@ struct TunnelSession {
                         pkt + ETH_TUNNEL_HDR + BUS_TUNNEL_HDR + data_bytes
                     );
                 }
-
-                std::lock_guard<std::mutex> lk(mtx);
                 rx_map[rsp.tag] = std::move(rsp);
             }
         }
@@ -446,6 +491,136 @@ struct TunnelSession {
                   << ", addr=0x" << addr << std::dec << ")\n";
         return false;
     }
+
+    bool bulk_transfer(
+        uint8_t opcode,
+        uint64_t base_addr,
+        uint64_t total_len,
+        const uint8_t* wr_src,
+        uint8_t* rd_dst,
+        size_t window_size,
+        uint64_t& out_frames,
+        uint64_t& out_retries
+    ) {
+        if (window_size < 1) window_size = 1;
+        if (window_size > 255) window_size = 255;
+
+        {
+            std::lock_guard<std::mutex> lk(mtx);
+            bulk_mode       = true;
+            bulk_rd_dst     = rd_dst;
+            bulk_rd_total   = static_cast<size_t>(total_len);
+            inflight_cnt    = 0;
+            bulk_done_bytes = 0;
+            bulk_err        = false;
+            bulk_err_msg.clear();
+            for (int t = 0; t < 256; ++t) slots[t].active = false;
+        }
+
+        out_frames  = 0;
+        out_retries = 0;
+        uint64_t next_offset = 0;
+        std::vector<uint8_t> bulk_tx_buf;
+        bulk_tx_buf.reserve(window_size * (sizeof(dump_bpf_hdr) + ETH_TUNNEL_HDR + BUS_TUNNEL_HDR + MAX_PAYLOAD_BYTES));
+
+        auto append_pkt_to_batch = [&](uint8_t tag, uint64_t off, uint16_t chunk) {
+            const uint8_t* pdata = (opcode == TUNNEL_OP_WRITE_REQ) ? (wr_src + off) : nullptr;
+            size_t         plen  = (opcode == TUNNEL_OP_WRITE_REQ) ? chunk : 0;
+            auto frame = build_tunnel_eth_frame(
+                next_seq++, opcode, tag, 0x00, chunk, base_addr + off, pdata, plen
+            );
+            size_t cur = bulk_tx_buf.size();
+            bulk_tx_buf.resize(cur + sizeof(dump_bpf_hdr) + frame.size(), 0);
+            auto* dh = reinterpret_cast<dump_bpf_hdr*>(bulk_tx_buf.data() + cur);
+            dh->caplen = static_cast<uint32_t>(frame.size());
+            dh->len    = static_cast<uint32_t>(frame.size());
+            std::memcpy(bulk_tx_buf.data() + cur + sizeof(dump_bpf_hdr), frame.data(), frame.size());
+        };
+
+        bool ok = true;
+        while (true) {
+            bulk_tx_buf.clear();
+            uint32_t batch_pkts = 0;
+            auto now = std::chrono::steady_clock::now();
+
+            {
+                std::lock_guard<std::mutex> lk(mtx);
+                if (bulk_err) {
+                    std::cerr << "Error: " << bulk_err_msg << "\n";
+                    ok = false;
+                    break;
+                }
+                if (bulk_done_bytes >= total_len && inflight_cnt == 0) {
+                    break;
+                }
+
+                for (int t = 1; t <= 255; ++t) {
+                    if (slots[t].active &&
+                        std::chrono::duration_cast<std::chrono::milliseconds>(now - slots[t].sent_at).count() > 250) {
+                        if (out_retries > 500) {
+                            std::cerr << "Error: Exceeded max retransmissions @ 0x" << std::hex << slots[t].addr << std::dec << "\n";
+                            ok = false;
+                            break;
+                        }
+                        slots[t].sent_at = now;
+                        append_pkt_to_batch(static_cast<uint8_t>(t), slots[t].offset, slots[t].len);
+                        ++batch_pkts;
+                        ++out_retries;
+                    }
+                }
+                if (!ok) break;
+
+                while (inflight_cnt < window_size && next_offset < total_len) {
+                    uint8_t chosen_tag = 0;
+                    for (int k = 0; k < 255; ++k) {
+                        uint8_t cand = next_tag++;
+                        if (next_tag == 0) next_tag = 1;
+                        if (!slots[cand].active) {
+                            chosen_tag = cand;
+                            break;
+                        }
+                    }
+                    if (chosen_tag == 0) break;
+
+                    uint16_t chunk = static_cast<uint16_t>(
+                        std::min<uint64_t>(MAX_PAYLOAD_BYTES, total_len - next_offset)
+                    );
+                    slots[chosen_tag].active  = true;
+                    slots[chosen_tag].opcode  = opcode;
+                    slots[chosen_tag].offset  = next_offset;
+                    slots[chosen_tag].addr    = base_addr + next_offset;
+                    slots[chosen_tag].len     = chunk;
+                    slots[chosen_tag].sent_at = now;
+                    ++inflight_cnt;
+
+                    append_pkt_to_batch(chosen_tag, next_offset, chunk);
+                    next_offset += chunk;
+                    ++out_frames;
+                    ++batch_pkts;
+                }
+            }
+
+            if (batch_pkts > 0) {
+                while (tx_paused.load(std::memory_order_acquire)) {
+                    std::this_thread::yield();
+                }
+                if (api.send_packets(tx_adapter, bulk_tx_buf.data(), static_cast<uint32_t>(bulk_tx_buf.size()), 1) == 0) {
+                    std::cerr << "Error: PacketSendPackets failed during bulk transfer.\n";
+                    ok = false;
+                    break;
+                }
+            } else {
+                YieldProcessor();
+            }
+        }
+
+        {
+            std::lock_guard<std::mutex> lk(mtx);
+            bulk_mode   = false;
+            bulk_rd_dst = nullptr;
+        }
+        return ok;
+    }
 };
 
 // -----------------------------------------------------------------------------
@@ -457,8 +632,8 @@ static void print_usage(const char* prog) {
         << "Usage:\n"
         << "  " << prog << " --list-ifaces\n"
         << "  " << prog << " --iface <name> --status\n"
-        << "  " << prog << " --iface <name> --write --addr <offset> [--len <bytes> --pattern <inc|prbs> [--seed <val>] | --file <in.bin>]\n"
-        << "  " << prog << " --iface <name> --read  --addr <offset> [--len <bytes> [--pattern <inc|prbs> [--seed <val>]]] [--file <exp.bin>] [--out <dump.bin>]\n\n"
+        << "  " << prog << " --iface <name> --write --addr <offset> [--len <bytes> --pattern <inc|prbs> [--seed <val>] | --file <in.bin>] [--window <1..255>]\n"
+        << "  " << prog << " --iface <name> --read  --addr <offset> [--len <bytes> [--pattern <inc|prbs> [--seed <val>]]] [--file <exp.bin>] [--out <dump.bin>] [--window <1..255>]\n\n"
         << "Options:\n"
         << "  --list-ifaces          List Npcap Ethernet interfaces\n"
         << "  -i, --iface <name>     Interface friendly name, description substring, or NPF device\n"
@@ -470,7 +645,8 @@ static void print_usage(const char* prog) {
         << "  --pattern <inc|prbs>   Deterministic data generator ('inc' or 32-bit LFSR 'prbs')\n"
         << "  --seed <val>           Seed/start value for --pattern (default 0x0000ACE1)\n"
         << "  --file <path>          Input binary file for --write, or expected binary file for --read\n"
-        << "  --out <path>           Output binary file path to save data read from DDR4\n";
+        << "  --out <path>           Output binary file path to save data read from DDR4\n"
+        << "  --window <1..255>      Max concurrent pipelined tunnel requests in flight (default 64)\n";
 }
 
 static bool load_binary_file(const std::string& path, std::vector<uint8_t>& out) {
@@ -517,6 +693,7 @@ int main(int argc, char** argv) {
     bool        has_len     = false;
     PatternMode pat_mode    = PatternMode::NONE;
     uint32_t    seed        = 0x0000ACE1u;
+    size_t      window_size = 64;
     std::string in_file;
     std::string out_file;
 
@@ -551,6 +728,12 @@ int main(int argc, char** argv) {
             in_file = argv[++i];
         } else if (a == "--out" && i + 1 < argc) {
             out_file = argv[++i];
+        } else if (a == "--window" && i + 1 < argc) {
+            window_size = static_cast<size_t>(std::strtoul(argv[++i], nullptr, 0));
+            if (window_size < 1 || window_size > 255) {
+                std::cerr << "Error: --window must be between 1 and 255.\n";
+                return 1;
+            }
         } else {
             print_usage(argv[0]);
             return 1;
@@ -610,7 +793,7 @@ int main(int argc, char** argv) {
         api.set_buff(rx_adapter, 4 * 1024 * 1024);
     }
     api.set_read_timeout(rx_adapter, 1);
-    api.set_min_to_copy(rx_adapter, 64);
+    api.set_min_to_copy(rx_adapter, 4096);
     int exit_code = 0;
     {
         TunnelSession session(api, rx_adapter, tx_adapter);
@@ -667,34 +850,14 @@ int main(int argc, char** argv) {
         }
 
         if (exit_code == 0 && do_write) {
-            std::cout << "Writing " << len << " bytes to DDR4 @ 0x" << std::hex << addr << std::dec << "...\n";
+            std::cout << "Writing " << len << " bytes to DDR4 @ 0x" << std::hex << addr << std::dec
+                      << " (window=" << window_size << ")...\n";
+            uint64_t frames  = 0;
+            uint64_t retries = 0;
             auto t0 = std::chrono::steady_clock::now();
-            uint64_t offset = 0;
-            uint64_t frames = 0;
-            while (offset < len) {
-                uint16_t chunk = static_cast<uint16_t>(
-                    std::min<uint64_t>(MAX_PAYLOAD_BYTES, len - offset)
-                );
-                TunnelResponse rsp;
-                if (!session.transact(
-                        TUNNEL_OP_WRITE_REQ,
-                        addr + offset,
-                        chunk,
-                        ref_buf.data() + offset,
-                        chunk,
-                        rsp)) {
-                    exit_code = 1;
-                    break;
-                }
-                if (rsp.opcode != TUNNEL_OP_WRITE_RESP || rsp.status != TUNNEL_STS_OK) {
-                    std::cerr << "Write error @ 0x" << std::hex << (addr + offset)
-                              << ": opcode=0x" << static_cast<int>(rsp.opcode)
-                              << ", status=0x" << static_cast<int>(rsp.status) << std::dec << "\n";
-                    exit_code = 1;
-                    break;
-                }
-                offset += chunk;
-                ++frames;
+            if (!session.bulk_transfer(
+                    TUNNEL_OP_WRITE_REQ, addr, len, ref_buf.data(), nullptr, window_size, frames, retries)) {
+                exit_code = 1;
             }
             auto t1 = std::chrono::steady_clock::now();
             if (exit_code == 0) {
@@ -702,47 +865,21 @@ int main(int argc, char** argv) {
                 double mbps = (static_cast<double>(len) * 8.0) / (sec * 1e6);
                 std::cout << "Write complete: " << len << " bytes in " << frames << " frames ("
                           << std::fixed << std::setprecision(2) << (sec * 1000.0) << " ms, "
-                          << mbps << " Mbps, XOFF=" << session.xoff_cnt.load() << ")\n";
+                          << mbps << " Mbps, retries=" << retries
+                          << ", XOFF=" << session.xoff_cnt.load() << ")\n";
             }
         }
 
         if (exit_code == 0 && do_read) {
-            std::cout << "Reading " << len << " bytes from DDR4 @ 0x" << std::hex << addr << std::dec << "...\n";
+            std::cout << "Reading " << len << " bytes from DDR4 @ 0x" << std::hex << addr << std::dec
+                      << " (window=" << window_size << ")...\n";
             std::vector<uint8_t> rd_buf(static_cast<size_t>(len), 0);
+            uint64_t frames  = 0;
+            uint64_t retries = 0;
             auto t0 = std::chrono::steady_clock::now();
-            uint64_t offset = 0;
-            uint64_t frames = 0;
-            while (offset < len) {
-                uint16_t chunk = static_cast<uint16_t>(
-                    std::min<uint64_t>(MAX_PAYLOAD_BYTES, len - offset)
-                );
-                TunnelResponse rsp;
-                if (!session.transact(
-                        TUNNEL_OP_READ_REQ,
-                        addr + offset,
-                        chunk,
-                        nullptr,
-                        0,
-                        rsp)) {
-                    exit_code = 1;
-                    break;
-                }
-                if (rsp.opcode != TUNNEL_OP_READ_RESP || rsp.status != TUNNEL_STS_OK) {
-                    std::cerr << "Read error @ 0x" << std::hex << (addr + offset)
-                              << ": opcode=0x" << static_cast<int>(rsp.opcode)
-                              << ", status=0x" << static_cast<int>(rsp.status) << std::dec << "\n";
-                    exit_code = 1;
-                    break;
-                }
-                if (rsp.payload.size() != chunk) {
-                    std::cerr << "Read length mismatch @ 0x" << std::hex << (addr + offset)
-                              << ": expected " << std::dec << chunk << ", got " << rsp.payload.size() << "\n";
-                    exit_code = 1;
-                    break;
-                }
-                std::memcpy(rd_buf.data() + offset, rsp.payload.data(), chunk);
-                offset += chunk;
-                ++frames;
+            if (!session.bulk_transfer(
+                    TUNNEL_OP_READ_REQ, addr, len, nullptr, rd_buf.data(), window_size, frames, retries)) {
+                exit_code = 1;
             }
             auto t1 = std::chrono::steady_clock::now();
 
@@ -751,7 +888,7 @@ int main(int argc, char** argv) {
                 double mbps = (static_cast<double>(len) * 8.0) / (sec * 1e6);
                 std::cout << "Read complete:  " << len << " bytes in " << frames << " frames ("
                           << std::fixed << std::setprecision(2) << (sec * 1000.0) << " ms, "
-                          << mbps << " Mbps)\n";
+                          << mbps << " Mbps, retries=" << retries << ")\n";
 
                 if (!out_file.empty()) {
                     if (!save_binary_file(out_file, rd_buf)) {
