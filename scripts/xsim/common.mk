@@ -6,7 +6,7 @@
 # Optional overrides: SIM_TCL, EXTRA_TCL, SNAPSHOT, XVLOG_ARGS, XELAB_ARGS, XSIM_ARGS, LOG_SUFFIX, REGRESS_TARGETS, EXTRA_CLEAN
 # ----------------------------------------------------------------------------
 
-TESTS           ?= $(shell grep -vE '^[[:space:]]*(#|$$)' ../tests.lst)
+TESTS           ?= $(shell awk 'NF && $$1 !~ /^#/ { gsub(/\r/, ""); print $$1 }' ../tests.lst)
 TEST            ?= $(firstword $(TESTS))
 VERBOSITY       ?= UVM_MEDIUM
 SIM_TCL         ?= sim.tcl
@@ -60,19 +60,19 @@ regress:
 	exit $$rc
 
 regress_default: $(BUILD_STAMP)
-	@for t in $(TESTS); do rm -f $$t$(LOG_SUFFIX).log $$t.log; done
+	@for t in $(TESTS); do rm -f $${t}$(LOG_SUFFIX).log $${t}.log; done
 	@status=0; \
 	for t in $(TESTS); do \
 		t0=$$(date +%s); \
-		echo "=== Running $$t ==="; \
-		printf -- "-testplusarg UVM_TESTNAME=$$t\n" > xsim_args.f; \
+		echo "=== Running $${t}$(LOG_SUFFIX) ==="; \
+		printf -- "-testplusarg UVM_TESTNAME=$${t}\n" > xsim_args.f; \
 		printf -- "-testplusarg UVM_VERBOSITY=$(VERBOSITY)\n" >> xsim_args.f; \
-		xsim $(SNAPSHOT) -onfinish quit $(XSIM_ARGS) -f xsim_args.f -log $$t.log -tclbatch $(SIM_TCL) > /dev/null; \
+		xsim $(SNAPSHOT) -onfinish quit $(XSIM_ARGS) -f xsim_args.f -log $${t}$(LOG_SUFFIX).log -tclbatch $(SIM_TCL) > /dev/null; \
 		t1=$$(date +%s); \
-		grep -E "SCB_SUMMARY|SCB_REPORT|UVM_ERROR :|UVM_FATAL :" $$t.log; \
+		grep -E "SCB_SUMMARY|SCB_REPORT|UVM_ERROR :|UVM_FATAL :" $${t}$(LOG_SUFFIX).log; \
 		echo "Elapsed: $$((t1 - t0))s"; \
-		if ! grep -q "UVM_ERROR :    0" $$t.log || ! grep -q "UVM_FATAL :    0" $$t.log; then \
-			echo "FAIL: $$t"; \
+		if ! grep -q "UVM_ERROR :    0" $${t}$(LOG_SUFFIX).log || ! grep -q "UVM_FATAL :    0" $${t}$(LOG_SUFFIX).log; then \
+			echo "FAIL: $${t}$(LOG_SUFFIX)"; \
 			status=1; \
 		fi; \
 	done; \

@@ -245,9 +245,15 @@ proc questa_compile_csv {csv_file {lib_map {}} {lib_root "questa_lib"}} {
 			}
 		}
 
+		set extra_inc {}
+		set fdir [file dirname $full_file]
+		if {[string match "*/rtl/phy" $fdir] && [file isdirectory "$fdir/../map"]} {
+			lappend extra_inc "+incdir+$fdir/../map"
+		}
+
 		switch -exact -- $ext {
 			".sv" {
-				vlog -sv -work $target_lib -L xilinx_vip {*}$l_args +incdir+$vip_inc $full_file
+				vlog -sv -work $target_lib -L xilinx_vip {*}$l_args +incdir+$vip_inc {*}$extra_inc $full_file
 			}
 			".svp" -
 			".v" {
@@ -290,6 +296,23 @@ proc questa_lib_args {sim_libs {extra_libs {secureip unimacro_ver unisims_ver xi
 proc questa_vlog {args} {
 	set uvm_inc "$::env(MODEL_TECH)/../verilog_src/uvm-1.2/src"
 	vlog -sv -timescale 1ns/1ps -L mtiUvm +incdir+$uvm_inc {*}$args
+	return
+}
+
+# Compile Vivado's built-in Micron DDR4 behavioral model + kcu105_ddr4 wrapper into work.
+# Add SILENT to turn off the Timeset messages.
+proc questa_compile_kcu105_ddr4 {repo} {
+	vivado_env
+	set viv_tb   "$::XILINX_VIVADO/data/ip/xilinx/ddr4_v2_2/data/dlib/ultrascale/ddr4_sdram/tb"
+	set viv_ddr4 "$viv_tb/ddr4_model"
+	set mod_ddr4 "$repo/boards/xilinx/kcu105/models/ddr4"
+	if {![file exists "$viv_ddr4/ddr4_model.sv"]} {
+		error "Error: Vivado DDR4 model not found at '$viv_ddr4'!"
+	}
+	vlog -sv -timescale 1ns/1ps +incdir+$mod_ddr4 +incdir+$viv_ddr4 \
+		+define+DDR4_4G_X16 +define+FIXED_2400 +define+SILENT \
+		"$mod_ddr4/ddr4_sdram_model_wrapper.sv" \
+		"$mod_ddr4/kcu105_ddr4.sv"
 	return
 }
 

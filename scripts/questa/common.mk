@@ -6,7 +6,7 @@
 # Optional overrides: SIM_TCL, EXTRA_TCL, VLOG_ARGS, VSIM_EXTRA_ARGS, GLBL_TOP, LOG_SUFFIX, REGRESS_TARGETS, EXTRA_CLEAN
 # ----------------------------------------------------------------------------
 
-TESTS           ?= $(shell grep -vE '^[[:space:]]*(#|$$)' ../tests.lst)
+TESTS           ?= $(shell awk 'NF && $$1 !~ /^#/ { gsub(/\r/, ""); print $$1 }' ../tests.lst)
 TEST            ?= $(firstword $(TESTS))
 VERBOSITY       ?= UVM_MEDIUM
 SIM_TCL         ?= sim.tcl
@@ -61,17 +61,17 @@ regress:
 	exit $$rc
 
 regress_default: $(BUILD_STAMP)
-	@for t in $(TESTS); do rm -f $$t$(LOG_SUFFIX).log $$t.log; done
+	@for t in $(TESTS); do rm -f $${t}$(LOG_SUFFIX).log $${t}.log; done
 	@status=0; \
 	for t in $(TESTS); do \
 		t0=$$(date +%s); \
-		echo "=== Running $$t ==="; \
-		$(call RUN_VSIM_WITH_RETRY,$$t.log,set TEST_NAME $$t; set VERBOSITY $(VERBOSITY); set GLBL_TOP "$(GLBL_TOP)"; set VSIM_EXTRA_ARGS {$(VSIM_EXTRA_ARGS)}; $(EXTRA_TCL) source $(SIM_TCL)); \
+		echo "=== Running $${t}$(LOG_SUFFIX) ==="; \
+		$(call RUN_VSIM_WITH_RETRY,$${t}$(LOG_SUFFIX).log,set TEST_NAME $${t}; set VERBOSITY $(VERBOSITY); set GLBL_TOP "$(GLBL_TOP)"; set VSIM_EXTRA_ARGS {$(VSIM_EXTRA_ARGS)}; $(EXTRA_TCL) source $(SIM_TCL)); \
 		t1=$$(date +%s); \
-		grep -E "SCB_SUMMARY|SCB_REPORT|UVM_ERROR :|UVM_FATAL :" $$t.log; \
+		grep -E "SCB_SUMMARY|SCB_REPORT|UVM_ERROR :|UVM_FATAL :" $${t}$(LOG_SUFFIX).log; \
 		echo "Elapsed: $$((t1 - t0))s"; \
-		if ! grep -q "UVM_ERROR :    0" $$t.log || ! grep -q "UVM_FATAL :    0" $$t.log; then \
-			echo "FAIL: $$t"; \
+		if ! grep -q "UVM_ERROR :    0" $${t}$(LOG_SUFFIX).log || ! grep -q "UVM_FATAL :    0" $${t}$(LOG_SUFFIX).log; then \
+			echo "FAIL: $${t}$(LOG_SUFFIX)"; \
 			status=1; \
 		fi; \
 	done; \

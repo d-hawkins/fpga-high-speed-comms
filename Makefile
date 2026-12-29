@@ -13,7 +13,8 @@ VIP_DIRS = \
 BOARD_IP_DIRS = \
 	boards/xilinx/kcu105/pg047_sgmii_an \
 	boards/xilinx/kcu105/pg047_sgmii_fixed1g \
-	boards/xilinx/kcu105/pg047_sgmii_demo
+	boards/xilinx/kcu105/pg047_sgmii_demo \
+	boards/xilinx/kcu105/pg047_sgmii_ddr4
 
 DESIGN_DIRS = \
 	$(BOARD_IP_DIRS) \
