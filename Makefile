@@ -26,13 +26,22 @@ DESIGN_DIRS = \
 
 ALL_SIM_DIRS = $(VIP_DIRS) $(DESIGN_DIRS)
 
-.PHONY: ip regress_questa regress_xsim regress clean distclean
+.PHONY: ip sw regress_questa regress_xsim regress clean distclean
 
 # Generate all vendor IP cores
 ip:
 	@for d in $(BOARD_IP_DIRS); do \
 		echo "=== Generating IP in $$d ==="; \
 		$(MAKE) -C $$d/ip || exit 1; \
+	done
+
+# Build all host software utilities in board sw/ directories
+sw:
+	@for d in $(BOARD_IP_DIRS); do \
+		if [ -f "$$d/sw/Makefile" ]; then \
+			echo "=== Building host software in $$d/sw ==="; \
+			$(MAKE) -C $$d/sw || exit 1; \
+		fi; \
 	done
 
 # Run all UVM regressions in QuestaSim
@@ -81,6 +90,9 @@ clean:
 	@for d in $(ALL_SIM_DIRS); do \
 		if [ -f "$$d/sim/questa/Makefile" ]; then $(MAKE) -C $$d/sim/questa clean; fi; \
 		if [ -f "$$d/sim/xsim/Makefile" ];   then $(MAKE) -C $$d/sim/xsim clean; fi; \
+	done
+	@for d in $(BOARD_IP_DIRS); do \
+		rm -f $$d/vivado/dfx_runtime.txt $$d/vivado/*.str; \
 	done
 	@if [ -d "docs" ]; then $(MAKE) -C docs clean; fi
 
