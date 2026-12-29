@@ -89,7 +89,7 @@ dict for {id variant} $variants {
 		$repo/cores/ethernet_1g/axis_gmii_bridge/rtl/gmii_to_axis_rx.sv       \
 		$repo/cores/ethernet_1g/axis_gmii_bridge/rtl/axis_gmii_bridge.sv      \
 		$repo/cores/ethernet_1g/axis_sgmii_bridge/rtl/axis_sgmii_bridge.sv    \
-		$repo/boards/xilinx/kcu105/pg047_sgmii_demo/rtl/kcu105.sv             \
+		$repo/boards/xilinx/kcu105/${design}/rtl/${board}.sv                  \
 	]
 	dict set params SOURCES $sources
 
